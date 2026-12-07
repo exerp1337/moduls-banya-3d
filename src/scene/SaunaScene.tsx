@@ -114,9 +114,15 @@ function SaunaStageContent({ onFirstFrame }: { onFirstFrame?: () => void }) {
   const cameraTrigger = useConfiguratorStore((s) => s.cameraTrigger);
   const setFps = useConfiguratorStore((s) => s.setFps);
 
+  const { gl } = useThree();
   const modelGroupRefs = useRef<Record<string, THREE.Group | null>>({});
   const model = useMemo(() => getSaunaModel(modelId), [modelId]);
   const textures = useSceneTextures(graphicsPreset);
+
+  useEffect(() => {
+    gl.toneMappingExposure =
+      lightingMood === 'evening' ? 1.02 : lightingMood === 'sunset' ? 1.04 : 1.06;
+  }, [gl, lightingMood]);
 
   useEffect(() => {
     document.documentElement.dataset.texturesReady = textures.ready ? 'true' : 'false';
@@ -208,7 +214,7 @@ export function SaunaScene({ onFirstFrame }: { onFirstFrame?: () => void }) {
   const composerRef = useRef<{ render: (delta?: number) => void } | null>(null);
 
   const dpr: [number, number] =
-    graphicsPreset === 'ultra' ? [1, 1.5] : graphicsPreset === 'standard' ? [1, 1.15] : [1, 1.0];
+    graphicsPreset === 'ultra' ? [1, 2] : graphicsPreset === 'standard' ? [1, 1.5] : [1, 1.0];
 
   const useBloom = graphicsPreset !== 'eco';
 
@@ -235,7 +241,7 @@ export function SaunaScene({ onFirstFrame }: { onFirstFrame?: () => void }) {
         <ScreenshotController composerRef={composerRef} />
 
         {useBloom && (
-          <EffectComposer ref={composerRef as never} multisampling={0}>
+          <EffectComposer ref={composerRef as never} multisampling={4}>
             <Bloom
               mipmapBlur
               resolutionScale={0.5}

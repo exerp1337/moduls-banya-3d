@@ -44,6 +44,10 @@ function GlbPropInner({
           mesh.material = overrideMaterial;
         } else if (mesh.material && !Array.isArray(mesh.material)) {
           const mat = mesh.material as THREE.MeshStandardMaterial;
+          if (mat.map && mat.map.anisotropy < 8) {
+            mat.map.anisotropy = 8;
+            mat.map.needsUpdate = true;
+          }
           if (mat.name === 'LampGlow') {
             const c = mat.clone();
             glows.push(c);
@@ -92,11 +96,13 @@ function GrassTufts({
   padW,
   padD,
   padCZ,
+  frontZ,
 }: {
   count: number;
   padW: number;
   padD: number;
   padCZ: number;
+  frontZ: number;
 }) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const geom = useMemo(() => {
@@ -120,15 +126,32 @@ function GrassTufts({
     const dummy = new THREE.Object3D();
     const color = new THREE.Color();
     let placed = 0;
+    let attempts = 0;
     let seed = 1337;
     const rand = () => {
       seed = (seed * 16807) % 2147483647;
       return (seed - 1) / 2147483646;
     };
 
+    const isInsidePavers = (x: number, z: number) => {
+      // Main patio slab: [0.3, frontZ + 2.25], size [3.6, 1.85]
+      if (Math.abs(x - 0.3) <= 1.92 && Math.abs(z - (frontZ + 2.25)) <= 1.04) return true;
+      // Stepping slabs: [-0.4 + idx*0.28, frontZ + 3.65 + idx*0.92], size [1.15, 0.72]
+      for (let idx = 0; idx < 3; idx++) {
+        if (
+          Math.abs(x - (-0.4 + idx * 0.28)) <= 0.68 &&
+          Math.abs(z - (frontZ + 3.65 + idx * 0.92)) <= 0.46
+        ) {
+          return true;
+        }
+      }
+      return false;
+    };
+
     const halfW = padW / 2;
     const halfD = padD / 2;
-    while (placed < count) {
+    while (placed < count && attempts < count * 5) {
+      attempts++;
       const side = Math.floor(rand() * 4);
       let x = 0;
       let z = 0;
@@ -146,6 +169,7 @@ function GrassTufts({
         x = halfW + spread;
         z = padCZ + (rand() - 0.5) * (padD + 0.6);
       }
+      if (isInsidePavers(x, z)) continue;
 
       dummy.position.set(x, 0, z);
       dummy.rotation.set((rand() - 0.5) * 0.28, rand() * Math.PI * 2, (rand() - 0.5) * 0.28);
@@ -157,10 +181,11 @@ function GrassTufts({
       inst.setColorAt(placed, color);
       placed++;
     }
+    inst.count = placed;
     inst.instanceMatrix.needsUpdate = true;
     if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
     inst.computeBoundingSphere();
-  }, [count, padW, padD, padCZ]);
+  }, [count, padW, padD, padCZ, frontZ]);
 
   useEffect(() => {
     return () => {
@@ -368,7 +393,7 @@ export function EnvironmentSite({
       />
 
       {/* Instanced lawn edge grass tufts */}
-      <GrassTufts count={grassCount} padW={padW} padD={padD} padCZ={padCZ} />
+      <GrassTufts count={grassCount} padW={padW} padD={padD} padCZ={padCZ} frontZ={frontZ} />
     </group>
   );
 }

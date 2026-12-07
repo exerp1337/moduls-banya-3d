@@ -232,6 +232,16 @@ function WallWithOpenings({
   );
 }
 
+function boostPropAnisotropy(mesh: THREE.Mesh): THREE.MeshStandardMaterial | null {
+  if (!mesh.material || Array.isArray(mesh.material)) return null;
+  const mat = mesh.material as THREE.MeshStandardMaterial;
+  if (mat.map && mat.map.anisotropy < 8) {
+    mat.map.anisotropy = 8;
+    mat.map.needsUpdate = true;
+  }
+  return mat;
+}
+
 function SconceInstanceInner({
   position,
   rotationY,
@@ -253,13 +263,11 @@ function SconceInstanceInner({
       if ((o as THREE.Mesh).isMesh) {
         const mesh = o as THREE.Mesh;
         mesh.castShadow = true;
-        if (mesh.material && !Array.isArray(mesh.material)) {
-          const mat = mesh.material as THREE.MeshStandardMaterial;
-          if (mat.name === 'LampGlow') {
-            const m = mat.clone();
-            glows.push(m);
-            mesh.material = m;
-          }
+        const mat = boostPropAnisotropy(mesh);
+        if (mat && mat.name === 'LampGlow') {
+          const m = mat.clone();
+          glows.push(m);
+          mesh.material = m;
         }
       }
     });
@@ -302,8 +310,10 @@ function DeckChairProp({
     const c = gltf.scene.clone(true);
     c.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) {
-        (o as THREE.Mesh).castShadow = true;
-        (o as THREE.Mesh).receiveShadow = true;
+        const mesh = o as THREE.Mesh;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        boostPropAnisotropy(mesh);
       }
     });
     return c;
@@ -333,13 +343,11 @@ function PlungeTubProp({
         const mesh = o as THREE.Mesh;
         mesh.castShadow = true;
         mesh.receiveShadow = true;
-        if (mesh.material && !Array.isArray(mesh.material)) {
-          const mat = mesh.material as THREE.MeshStandardMaterial;
-          if (mat.name === 'TubWater') {
-            const w = mat.clone();
-            waters.push(w);
-            mesh.material = w;
-          }
+        const mat = boostPropAnisotropy(mesh);
+        if (mat && mat.name === 'TubWater') {
+          const w = mat.clone();
+          waters.push(w);
+          mesh.material = w;
         }
       }
     });

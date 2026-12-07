@@ -91,6 +91,8 @@ export function ViewportControls({
                   key={m.id}
                   type="button"
                   onClick={() => setLightingMood(m.id)}
+                  aria-label={m.label}
+                  title={m.label}
                   className={`flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold sm:px-2.5 ${
                     active
                       ? 'bg-[#DFD5C2] text-[#101A14]'

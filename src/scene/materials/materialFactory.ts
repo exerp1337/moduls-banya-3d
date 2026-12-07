@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import * as THREE from 'three';
 import {
   FACADE_FINISHES,
@@ -15,9 +15,9 @@ import type { GraphicsPreset, LightingMood } from '@/store/useConfiguratorStore'
 import { withBase } from '@/scene/utils/assets';
 
 export interface PbrTextureSet {
-  albedo: THREE.Texture;
-  normal: THREE.Texture;
-  roughness: THREE.Texture;
+  albedo?: THREE.Texture;
+  normal?: THREE.Texture;
+  roughness?: THREE.Texture;
 }
 
 export interface SceneTextures {
@@ -32,40 +32,43 @@ export interface SceneTextures {
   rock: PbrTextureSet;
 }
 
-function loadTex(
+function loadTexAsync(
   loader: THREE.TextureLoader,
   path: string,
   colorSpace: THREE.ColorSpace,
   anisotropy: number,
   repeatX = 1,
   repeatY = 1,
-  rotation = 0,
-): THREE.Texture {
-  const tex = loader.load(withBase(path));
-  tex.colorSpace = colorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(repeatX, repeatY);
-  if (rotation !== 0) {
-    tex.center.set(0.5, 0.5);
-    tex.rotation = rotation;
-  }
-  tex.anisotropy = anisotropy;
-  tex.needsUpdate = true;
-  return tex;
+): Promise<THREE.Texture | undefined> {
+  return new Promise((resolve) => {
+    loader.load(
+      withBase(path),
+      (tex) => {
+        tex.colorSpace = colorSpace;
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(repeatX, repeatY);
+        tex.anisotropy = anisotropy;
+        tex.needsUpdate = true;
+        resolve(tex);
+      },
+      undefined,
+      () => resolve(undefined),
+    );
+  });
 }
 
-function loadPbrSet(
+async function loadPbrSetAsync(
   loader: THREE.TextureLoader,
   folder: string,
   anisotropy: number,
   useNeutralAlbedo = false,
   repeatX = 1,
   repeatY = 1,
-): PbrTextureSet {
+): Promise<PbrTextureSet> {
   const base = `/textures/${folder}`;
-  return {
-    albedo: loadTex(
+  const [albedo, normal, roughness] = await Promise.all([
+    loadTexAsync(
       loader,
       `${base}/${useNeutralAlbedo ? 'albedo_neutral.webp' : 'albedo.webp'}`,
       THREE.SRGBColorSpace,
@@ -73,9 +76,10 @@ function loadPbrSet(
       repeatX,
       repeatY,
     ),
-    normal: loadTex(loader, `${base}/normal.webp`, THREE.NoColorSpace, anisotropy, repeatX, repeatY),
-    roughness: loadTex(loader, `${base}/roughness.webp`, THREE.NoColorSpace, anisotropy, repeatX, repeatY),
-  };
+    loadTexAsync(loader, `${base}/normal.webp`, THREE.NoColorSpace, anisotropy, repeatX, repeatY),
+    loadTexAsync(loader, `${base}/roughness.webp`, THREE.NoColorSpace, anisotropy, repeatX, repeatY),
+  ]);
+  return { albedo, normal, roughness };
 }
 
 /**
@@ -115,15 +119,12 @@ export function applyWorldBoxUVs(
     let u = 0;
     let v = 0;
     if (ny > nx && ny > nz) {
-      // Top / bottom
       u = x / metersPerTile;
       v = z / metersPerTile;
     } else if (nx > nz) {
-      // Left / right walls (Y-Z plane)
       u = z / metersPerTile;
       v = y / metersPerTile;
     } else {
-      // Front / back walls (X-Y plane)
       u = x / metersPerTile;
       v = y / metersPerTile;
     }
@@ -137,21 +138,65 @@ export function applyWorldBoxUVs(
   uv.needsUpdate = true;
 }
 
+const EMPTY_TEXTURES: SceneTextures = {
+  claddingNeutral: {},
+  interiorWoodNeutral: {},
+  deckWood: {},
+  metalRoofNeutral: {},
+  gravel: {},
+  pavers: {},
+  lawn: {},
+  tile: {},
+  rock: {},
+};
+
 export function useSceneTextures(graphicsPreset: GraphicsPreset): SceneTextures {
   const anisotropy = graphicsPreset === 'ultra' ? 16 : graphicsPreset === 'standard' ? 8 : 2;
+  const [textures, setTextures] = useState<SceneTextures>(EMPTY_TEXTURES);
 
-  const textures = useMemo<SceneTextures>(() => {
+  useEffect(() => {
+    let cancelled = false;
     const loader = new THREE.TextureLoader();
-    return {
-      claddingNeutral: loadPbrSet(loader, 'wood_cladding', anisotropy, true, 1, 1),
-      interiorWoodNeutral: loadPbrSet(loader, 'wood_interior', anisotropy, true, 1, 1),
-      deckWood: loadPbrSet(loader, 'wood_deck', anisotropy, false, 1, 1),
-      metalRoofNeutral: loadPbrSet(loader, 'metal_roof', anisotropy, true, 1, 1),
-      gravel: loadPbrSet(loader, 'gravel', anisotropy, false, 1, 1),
-      pavers: loadPbrSet(loader, 'pavers', anisotropy, false, 1, 1),
-      lawn: loadPbrSet(loader, 'lawn', anisotropy, false, 28, 28),
-      tile: loadPbrSet(loader, 'tile', anisotropy, false, 1, 1),
-      rock: loadPbrSet(loader, 'rock', anisotropy, false, 1, 1),
+
+    Promise.all([
+      loadPbrSetAsync(loader, 'wood_cladding', anisotropy, true, 1, 1),
+      loadPbrSetAsync(loader, 'wood_interior', anisotropy, true, 1, 1),
+      loadPbrSetAsync(loader, 'wood_deck', anisotropy, false, 1, 1),
+      loadPbrSetAsync(loader, 'metal_roof', anisotropy, true, 1, 1),
+      loadPbrSetAsync(loader, 'gravel', anisotropy, false, 1, 1),
+      loadPbrSetAsync(loader, 'pavers', anisotropy, false, 1, 1),
+      loadPbrSetAsync(loader, 'lawn', anisotropy, false, 28, 28),
+      loadPbrSetAsync(loader, 'tile', anisotropy, false, 1, 1),
+      loadPbrSetAsync(loader, 'rock', anisotropy, false, 1, 1),
+    ]).then(
+      ([
+        claddingNeutral,
+        interiorWoodNeutral,
+        deckWood,
+        metalRoofNeutral,
+        gravel,
+        pavers,
+        lawn,
+        tile,
+        rock,
+      ]) => {
+        if (cancelled) return;
+        setTextures({
+          claddingNeutral,
+          interiorWoodNeutral,
+          deckWood,
+          metalRoofNeutral,
+          gravel,
+          pavers,
+          lawn,
+          tile,
+          rock,
+        });
+      },
+    );
+
+    return () => {
+      cancelled = true;
     };
   }, [anisotropy]);
 
@@ -199,10 +244,10 @@ export function useSaunaMaterials(
   const bundle = useMemo<SaunaMaterialBundle>(() => {
     const exteriorCladding = new THREE.MeshStandardMaterial({
       color: new THREE.Color(finish.hex),
-      map: textures.claddingNeutral.albedo,
-      normalMap: textures.claddingNeutral.normal,
+      map: textures.claddingNeutral.albedo ?? null,
+      normalMap: textures.claddingNeutral.normal ?? null,
       normalScale: new THREE.Vector2(0.85, 0.85),
-      roughnessMap: textures.claddingNeutral.roughness,
+      roughnessMap: textures.claddingNeutral.roughness ?? null,
       roughness: finish.roughness,
       metalness: 0.04,
       envMapIntensity: 0.72,
@@ -210,10 +255,10 @@ export function useSaunaMaterials(
 
     const comboMetalCladding = new THREE.MeshStandardMaterial({
       color: new THREE.Color(finish.accentHex ?? roofOpt.hex),
-      map: textures.metalRoofNeutral.albedo,
-      normalMap: textures.metalRoofNeutral.normal,
+      map: textures.metalRoofNeutral.albedo ?? null,
+      normalMap: textures.metalRoofNeutral.normal ?? null,
       normalScale: new THREE.Vector2(0.95, 0.95),
-      roughnessMap: textures.metalRoofNeutral.roughness,
+      roughnessMap: textures.metalRoofNeutral.roughness ?? null,
       roughness: 0.42,
       metalness: 0.78,
       envMapIntensity: 1.05,
@@ -221,10 +266,10 @@ export function useSaunaMaterials(
 
     const roofMetal = new THREE.MeshStandardMaterial({
       color: new THREE.Color(roofOpt.hex),
-      map: textures.metalRoofNeutral.albedo,
-      normalMap: textures.metalRoofNeutral.normal,
+      map: textures.metalRoofNeutral.albedo ?? null,
+      normalMap: textures.metalRoofNeutral.normal ?? null,
       normalScale: new THREE.Vector2(0.95, 0.95),
-      roughnessMap: textures.metalRoofNeutral.roughness,
+      roughnessMap: textures.metalRoofNeutral.roughness ?? null,
       roughness: 0.40,
       metalness: 0.76,
       envMapIntensity: 1.05,
@@ -239,10 +284,10 @@ export function useSaunaMaterials(
 
     const interiorLoungeWood = new THREE.MeshStandardMaterial({
       color: new THREE.Color('#D4A676'),
-      map: textures.interiorWoodNeutral.albedo,
-      normalMap: textures.interiorWoodNeutral.normal,
+      map: textures.interiorWoodNeutral.albedo ?? null,
+      normalMap: textures.interiorWoodNeutral.normal ?? null,
       normalScale: new THREE.Vector2(0.55, 0.55),
-      roughnessMap: textures.interiorWoodNeutral.roughness,
+      roughnessMap: textures.interiorWoodNeutral.roughness ?? null,
       roughness: 0.62,
       metalness: 0.02,
       envMapIntensity: 0.55,
@@ -250,10 +295,10 @@ export function useSaunaMaterials(
 
     const steamRoomWood = new THREE.MeshStandardMaterial({
       color: new THREE.Color(steamOpt.hex),
-      map: textures.interiorWoodNeutral.albedo,
-      normalMap: textures.interiorWoodNeutral.normal,
+      map: textures.interiorWoodNeutral.albedo ?? null,
+      normalMap: textures.interiorWoodNeutral.normal ?? null,
       normalScale: new THREE.Vector2(0.65, 0.65),
-      roughnessMap: textures.interiorWoodNeutral.roughness,
+      roughnessMap: textures.interiorWoodNeutral.roughness ?? null,
       roughness: 0.66,
       metalness: 0.02,
       envMapIntensity: 0.52,
@@ -261,10 +306,10 @@ export function useSaunaMaterials(
 
     const deckWood = new THREE.MeshStandardMaterial({
       color: new THREE.Color('#B98856'),
-      map: textures.deckWood.albedo,
-      normalMap: textures.deckWood.normal,
+      map: textures.deckWood.albedo ?? null,
+      normalMap: textures.deckWood.normal ?? null,
       normalScale: new THREE.Vector2(0.85, 0.85),
-      roughnessMap: textures.deckWood.roughness,
+      roughnessMap: textures.deckWood.roughness ?? null,
       roughness: 0.76,
       metalness: 0.02,
       envMapIntensity: 0.65,
@@ -272,8 +317,8 @@ export function useSaunaMaterials(
 
     const floorVinyl = new THREE.MeshStandardMaterial({
       color: new THREE.Color('#C8A984'),
-      map: textures.deckWood.albedo,
-      normalMap: textures.deckWood.normal,
+      map: textures.deckWood.albedo ?? null,
+      normalMap: textures.deckWood.normal ?? null,
       normalScale: new THREE.Vector2(0.4, 0.4),
       roughness: 0.46,
       metalness: 0.03,
@@ -282,10 +327,10 @@ export function useSaunaMaterials(
 
     const floorTile = new THREE.MeshStandardMaterial({
       color: new THREE.Color('#9FA4A8'),
-      map: textures.tile.albedo,
-      normalMap: textures.tile.normal,
+      map: textures.tile.albedo ?? null,
+      normalMap: textures.tile.normal ?? null,
       normalScale: new THREE.Vector2(0.75, 0.75),
-      roughnessMap: textures.tile.roughness,
+      roughnessMap: textures.tile.roughness ?? null,
       roughness: 0.48,
       metalness: 0.05,
       envMapIntensity: 0.8,
@@ -341,35 +386,34 @@ export function useSaunaMaterials(
 
     const gravel = new THREE.MeshStandardMaterial({
       color: new THREE.Color('#B5B2AC'),
-      map: textures.gravel.albedo,
-      normalMap: textures.gravel.normal,
+      map: textures.gravel.albedo ?? null,
+      normalMap: textures.gravel.normal ?? null,
       normalScale: new THREE.Vector2(1.0, 1.0),
-      roughnessMap: textures.gravel.roughness,
+      roughnessMap: textures.gravel.roughness ?? null,
       roughness: 0.92,
       metalness: 0.02,
     });
 
     const pavers = new THREE.MeshStandardMaterial({
       color: new THREE.Color('#C4C2BC'),
-      map: textures.pavers.albedo,
-      normalMap: textures.pavers.normal,
+      map: textures.pavers.albedo ?? null,
+      normalMap: textures.pavers.normal ?? null,
       normalScale: new THREE.Vector2(0.85, 0.85),
-      roughnessMap: textures.pavers.roughness,
+      roughnessMap: textures.pavers.roughness ?? null,
       roughness: 0.84,
       metalness: 0.02,
     });
 
     const lawn = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#7B9B54'),
-      map: textures.lawn.albedo,
-      normalMap: textures.lawn.normal,
+      color: new THREE.Color('#6F8F4A'),
+      map: textures.lawn.albedo ?? null,
+      normalMap: textures.lawn.normal ?? null,
       normalScale: new THREE.Vector2(0.75, 0.75),
-      roughnessMap: textures.lawn.roughness,
+      roughnessMap: textures.lawn.roughness ?? null,
       roughness: 0.92,
       metalness: 0.0,
       envMapIntensity: 0.45,
     });
-    // Macro noise variation to eliminate visible grass tiling at wide camera distances
     lawn.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader
         .replace(
@@ -411,9 +455,9 @@ export function useSaunaMaterials(
 
     const rock = new THREE.MeshStandardMaterial({
       color: new THREE.Color('#9A9C9F'),
-      map: textures.rock.albedo,
-      normalMap: textures.rock.normal,
-      roughnessMap: textures.rock.roughness,
+      map: textures.rock.albedo ?? null,
+      normalMap: textures.rock.normal ?? null,
+      roughnessMap: textures.rock.roughness ?? null,
       roughness: 0.88,
       metalness: 0.02,
     });

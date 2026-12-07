@@ -57,7 +57,7 @@ export function ConfiguratorControls() {
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
       {/* 3-Tab Switcher */}
-      <div className="border-b border-[#1F3024]/10 bg-white px-4 pt-3 pb-2.5">
+      <div className="border-b border-[#1F3024]/10 bg-white px-3 pt-2 pb-2 sm:px-4 sm:pt-3 sm:pb-2.5">
         <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#F3F0E8] p-1">
           {TABS.map((t) => {
             const active = activeTab === t.id;

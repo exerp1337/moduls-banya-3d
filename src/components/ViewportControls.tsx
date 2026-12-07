@@ -28,12 +28,12 @@ const GRAPHICS: { id: GraphicsPreset; label: string }[] = [
   { id: 'ultra', label: 'Ультра' },
 ];
 
-const CAMERAS: { id: CameraPreset; label: string }[] = [
-  { id: 'hero', label: '3/4 Фасад' },
-  { id: 'terrace', label: 'Терраса' },
-  { id: 'cutaway', label: 'Сверху' },
-  { id: 'interior', label: 'Внутри' },
-  { id: 'side', label: 'Сбоку' },
+const CAMERAS: { id: CameraPreset; label: string; shortLabel: string }[] = [
+  { id: 'hero', label: '3/4 Фасад', shortLabel: '3/4' },
+  { id: 'terrace', label: 'Терраса', shortLabel: 'Терраса' },
+  { id: 'cutaway', label: 'Сверху', shortLabel: 'Сверху' },
+  { id: 'interior', label: 'Внутри', shortLabel: 'Внутри' },
+  { id: 'side', label: 'Сбоку', shortLabel: 'Сбоку' },
 ];
 
 export function ViewportControls({
@@ -59,30 +59,30 @@ export function ViewportControls({
 
   return (
     <>
-      {/* Top Bar over 3D Stage */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-wrap items-start justify-between gap-2 p-3 sm:p-4">
+      {/* Top Bar over 3D Stage — single slim row on mobile so 3D stays unobstructed */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-1.5 p-2 sm:flex-wrap sm:items-start sm:gap-2 sm:p-4">
         {/* Brand Identity Pill */}
-        <div className="pointer-events-auto flex items-center gap-2.5 rounded-2xl border border-white/15 bg-[#101A14]/88 px-3.5 py-2 text-white shadow-lg backdrop-blur-md">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#DFD5C2] text-xs font-extrabold tracking-tight text-[#101A14]">
+        <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-xl border border-white/15 bg-[#101A14]/72 px-2 py-1 text-white shadow-md backdrop-blur-md sm:gap-2.5 sm:rounded-2xl sm:bg-[#101A14]/88 sm:px-3.5 sm:py-2 sm:shadow-lg">
+          <div className="flex h-5 w-5 items-center justify-center rounded-md bg-[#DFD5C2] text-[9px] font-extrabold tracking-tight text-[#101A14] sm:h-8 sm:w-8 sm:rounded-xl sm:text-xs">
             MS
           </div>
           <div className="leading-tight">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-bold tracking-tight">Modul S</span>
-              <span className="rounded-md bg-white/12 px-1.5 py-0.5 text-[11px] font-semibold text-[#DFD5C2]">
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <span className="hidden text-sm font-bold tracking-tight sm:inline">Modul S</span>
+              <span className="text-[11px] font-bold text-[#DFD5C2] sm:rounded-md sm:bg-white/12 sm:px-1.5 sm:py-0.5 sm:font-semibold">
                 {model.projectNumber}
               </span>
             </div>
-            <div className="text-[11px] text-white/75">
+            <div className="hidden text-[11px] text-white/75 sm:block">
               Брест · {model.areaLabel} ({model.widthM}×{model.depthM} м)
             </div>
           </div>
         </div>
 
-        {/* Right Controls: Lighting Mood, Interactive Toggles, Graphics Preset */}
-        <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
+        {/* Right Controls: compact unified bar on mobile, expanded pills on desktop */}
+        <div className="pointer-events-auto flex items-center justify-end gap-1 sm:flex-wrap sm:gap-2">
           {/* Day / Sunset / Evening */}
-          <div className="flex items-center rounded-xl border border-white/15 bg-[#101A14]/86 p-1 text-white shadow-lg backdrop-blur-md">
+          <div className="flex items-center rounded-xl border border-white/15 bg-[#101A14]/72 p-0.5 text-white shadow-md backdrop-blur-md sm:bg-[#101A14]/86 sm:p-1 sm:shadow-lg">
             {MOODS.map((m) => {
               const Icon = m.icon;
               const active = lightingMood === m.id;
@@ -93,7 +93,7 @@ export function ViewportControls({
                   onClick={() => setLightingMood(m.id)}
                   aria-label={m.label}
                   title={m.label}
-                  className={`flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold sm:px-2.5 ${
+                  className={`flex items-center gap-1 rounded-lg p-1.5 text-xs font-semibold sm:px-2.5 sm:py-1.5 ${
                     active
                       ? 'bg-[#DFD5C2] text-[#101A14]'
                       : 'text-white/80 hover:bg-white/10 hover:text-white'
@@ -110,24 +110,26 @@ export function ViewportControls({
           <button
             type="button"
             onClick={toggleRoofCutaway}
-            className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-semibold shadow-lg backdrop-blur-md ${
+            aria-label="Разрез"
+            className={`flex items-center gap-1.5 rounded-xl border p-1.5 text-xs font-semibold shadow-md backdrop-blur-md sm:px-2.5 sm:py-2 sm:shadow-lg ${
               roofCutaway
                 ? 'border-[#DFD5C2] bg-[#DFD5C2] text-[#101A14]'
-                : 'border-white/15 bg-[#101A14]/86 text-white/90 hover:bg-[#1F3024]'
+                : 'border-white/15 bg-[#101A14]/72 text-white/90 hover:bg-[#1F3024] sm:bg-[#101A14]/86'
             }`}
             title="Поднять крышу и заглянуть внутрь"
           >
             <Layers className="h-3.5 w-3.5" />
-            <span>Разрез</span>
+            <span className="hidden sm:inline">Разрез</span>
           </button>
 
           <button
             type="button"
             onClick={toggleDoorsOpen}
-            className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-semibold shadow-lg backdrop-blur-md ${
+            aria-label="Двери"
+            className={`flex items-center gap-1.5 rounded-xl border p-1.5 text-xs font-semibold shadow-md backdrop-blur-md sm:px-2.5 sm:py-2 sm:shadow-lg ${
               doorsOpen
                 ? 'border-[#DFD5C2] bg-[#DFD5C2] text-[#101A14]'
-                : 'border-white/15 bg-[#101A14]/86 text-white/90 hover:bg-[#1F3024]'
+                : 'border-white/15 bg-[#101A14]/72 text-white/90 hover:bg-[#1F3024] sm:bg-[#101A14]/86'
             }`}
             title="Открыть входную и банную двери"
           >
@@ -143,10 +145,10 @@ export function ViewportControls({
               const next = order[(order.indexOf(graphicsPreset) + 1) % order.length];
               setGraphicsPreset(next);
             }}
-            className="flex items-center gap-1 rounded-xl border border-white/15 bg-[#101A14]/86 px-2.5 py-2 text-[11px] font-bold text-[#DFD5C2] shadow-lg backdrop-blur-md md:hidden"
+            className="flex items-center gap-1 rounded-xl border border-white/15 bg-[#101A14]/72 px-2 py-1.5 text-[10px] font-bold text-[#DFD5C2] shadow-md backdrop-blur-md md:hidden"
             title="Переключить качество графики"
           >
-            <Sparkles className="h-3.5 w-3.5" />
+            <Sparkles className="h-3 w-3" />
             <span>
               {graphicsPreset === 'eco' ? 'Эко' : graphicsPreset === 'standard' ? 'Стд' : 'Улт'}
             </span>
@@ -176,22 +178,24 @@ export function ViewportControls({
         </div>
       </div>
 
-      {/* Bottom Camera Angles + Reference Photo Modal Trigger */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-wrap items-end justify-between gap-2 p-2.5 sm:p-4">
-        <div className="pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-white/15 bg-[#101A14]/86 p-1 shadow-lg backdrop-blur-md [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {/* Bottom Camera Angles + Reference Photo Modal Trigger — single slim row on mobile */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-center justify-between gap-1.5 p-2 sm:flex-wrap sm:items-end sm:gap-2 sm:p-4">
+        <div className="pointer-events-auto flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-xl border border-white/15 bg-[#101A14]/70 p-0.5 shadow-md backdrop-blur-md [scrollbar-width:none] sm:gap-1 sm:bg-[#101A14]/86 sm:p-1 sm:shadow-lg [&::-webkit-scrollbar]:hidden">
           <Camera className="mx-1 hidden h-3.5 w-3.5 shrink-0 text-[#DFD5C2] sm:block" />
           {CAMERAS.map((c) => (
             <button
               key={c.id}
               type="button"
               onClick={() => setCameraPreset(c.id)}
-              className={`shrink-0 whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-semibold sm:px-2.5 sm:py-1.5 sm:text-xs ${
+              aria-label={c.label}
+              className={`shrink-0 whitespace-nowrap rounded-lg px-2 py-1 text-[10px] font-semibold sm:px-2.5 sm:py-1.5 sm:text-xs ${
                 cameraPreset === c.id
                   ? 'bg-[#DFD5C2] text-[#101A14]'
                   : 'text-white/80 hover:bg-white/10 hover:text-white'
               }`}
             >
-              {c.label}
+              <span className="sm:hidden">{c.shortLabel}</span>
+              <span className="hidden sm:inline">{c.label}</span>
             </button>
           ))}
         </div>
@@ -199,10 +203,12 @@ export function ViewportControls({
         <button
           type="button"
           onClick={onOpenReference}
-          className="pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-xl border border-white/20 bg-white/95 px-2.5 py-1.5 text-[11px] font-bold text-[#101A14] shadow-lg backdrop-blur-md hover:bg-[#DFD5C2] sm:px-3 sm:py-2 sm:text-xs"
+          aria-label="Оригинал и планировка"
+          className="pointer-events-auto flex shrink-0 items-center gap-1 rounded-xl border border-white/20 bg-white/92 px-2 py-1 text-[10px] font-bold text-[#101A14] shadow-md backdrop-blur-md hover:bg-[#DFD5C2] sm:gap-1.5 sm:bg-white/95 sm:px-3 sm:py-2 sm:text-xs sm:shadow-lg"
         >
-          <ImageIcon className="h-3.5 w-3.5 text-[#1F3024]" />
-          <span>Оригинал и планировка</span>
+          <ImageIcon className="h-3 w-3 text-[#1F3024] sm:h-3.5 sm:w-3.5" />
+          <span className="sm:hidden">План</span>
+          <span className="hidden sm:inline">Оригинал и планировка</span>
         </button>
       </div>
     </>

@@ -111,7 +111,7 @@ export function ConfiguratorApp() {
   return (
     <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#F3F0E8] lg:grid lg:grid-cols-[1fr_400px]">
       {/* 3D Viewport */}
-      <div className="relative h-[46dvh] w-full shrink-0 lg:h-full">
+      <div className="relative h-[52dvh] w-full shrink-0 lg:h-full">
         {assetsReady ? (
           <SaunaScene onFirstFrame={() => setScenePainted(true)} />
         ) : (

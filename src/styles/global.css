@@ -1,0 +1,46 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --ms-pine: #101A14;
+    --ms-forest: #1F3024;
+    --ms-forest-hover: #2A4131;
+    --ms-stone: #F3F0E8;
+    --ms-card: #FFFFFF;
+    --ms-sand: #DFD5C2;
+    --ms-ink: #161B17;
+    --ms-muted: #5C655E;
+    --ms-border: rgba(31, 48, 36, 0.12);
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    font-family: 'Manrope', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background-color: var(--ms-stone);
+    color: var(--ms-ink);
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+}
+
+/* Custom subtle scrollbars for configurator sidebar */
+.ms-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.ms-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ms-scroll::-webkit-scrollbar-thumb {
+  background: rgba(31, 48, 36, 0.18);
+  border-radius: 9999px;
+}
+
+.ms-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(31, 48, 36, 0.34);
+}

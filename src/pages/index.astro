@@ -1,0 +1,27 @@
+---
+import '@/styles/global.css';
+import { ConfiguratorApp } from '@/components/ConfiguratorApp';
+---
+
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Modul S — 3D-конфигуратор модульных бань под ключ | Брест</title>
+    <meta
+      name="description"
+      content="Интерактивный 3D-конфигуратор модульных бань Modul S (г. Брест). Выбирайте модель от 15,6 до 48 м², отделку фасада, печь, купель Фурако и сразу получите расчёт в BYN."
+    />
+    <meta name="theme-color" content="#1f3024" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <ConfiguratorApp client:only="react" />
+  </body>
+</html>

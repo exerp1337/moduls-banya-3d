@@ -5,13 +5,10 @@ import * as THREE from 'three';
 import { getSaunaModel } from '@/config/saunaModels';
 import { useConfiguratorStore } from '@/store/useConfiguratorStore';
 import { useSaunaMaterials, useSceneTextures } from '@/scene/materials/materialFactory';
-import { preloadAllModels } from '@/scene/utils/assets';
 import { SceneLighting, ShadowMapController } from './components/SceneLighting';
 import { EnvironmentSite } from './components/EnvironmentSite';
 import { SaunaArchitecture } from './components/SaunaArchitecture';
 import { CameraRig } from './components/CameraRig';
-
-preloadAllModels();
 
 function FpsMonitor({ onFps }: { onFps: (fps: number) => void }) {
   const framesRef = useRef(0);
@@ -61,6 +58,22 @@ function ScreenshotController({
   return null;
 }
 
+function FirstFrameNotifier({ onReady }: { onReady?: () => void }) {
+  const framesRef = useRef(0);
+  const firedRef = useRef(false);
+
+  useFrame(() => {
+    if (firedRef.current) return;
+    framesRef.current += 1;
+    if (framesRef.current >= 3) {
+      firedRef.current = true;
+      onReady?.();
+    }
+  });
+
+  return null;
+}
+
 function SaunaStageContent() {
   const modelId = useConfiguratorStore((s) => s.modelId);
   const facadeFinish = useConfiguratorStore((s) => s.facadeFinish);
@@ -98,6 +111,7 @@ function SaunaStageContent() {
   );
 
   const shadowBakeKey = `${modelId}-${lightingMood}-${graphicsPreset}-${foundationType}-${hasPlungeTub}-${hasPergola}-${roofCutaway}-${doorsOpen}-${stoveType}`;
+  const contactShadowsKey = `${modelId}-${graphicsPreset}-${foundationType}-${hasPlungeTub}-${hasPergola}-${roofCutaway}-${doorsOpen}-${stoveType}`;
 
   return (
     <>
@@ -105,6 +119,7 @@ function SaunaStageContent() {
         mood={lightingMood}
         graphicsPreset={graphicsPreset}
         shadowBakeKey={shadowBakeKey}
+        contactShadowsKey={contactShadowsKey}
       />
 
       <EnvironmentSite
@@ -138,7 +153,7 @@ function SaunaStageContent() {
   );
 }
 
-export function SaunaScene() {
+export function SaunaScene({ onFirstFrame }: { onFirstFrame?: () => void }) {
   const lightingMood = useConfiguratorStore((s) => s.lightingMood);
   const graphicsPreset = useConfiguratorStore((s) => s.graphicsPreset);
   const composerRef = useRef<{ render: (delta?: number) => void } | null>(null);
@@ -146,8 +161,7 @@ export function SaunaScene() {
   const dpr: [number, number] =
     graphicsPreset === 'ultra' ? [1, 1.5] : graphicsPreset === 'standard' ? [1, 1.15] : [1, 1.0];
 
-  const useBloom =
-    graphicsPreset !== 'eco' && (lightingMood !== 'day' || graphicsPreset === 'ultra');
+  const useBloom = graphicsPreset !== 'eco';
 
   const exposure = lightingMood === 'evening' ? 1.02 : lightingMood === 'sunset' ? 1.04 : 1.06;
 
@@ -168,6 +182,7 @@ export function SaunaScene() {
       >
         <Suspense fallback={null}>
           <SaunaStageContent />
+          <FirstFrameNotifier onReady={onFirstFrame} />
         </Suspense>
         <ScreenshotController composerRef={composerRef} />
 
@@ -176,9 +191,9 @@ export function SaunaScene() {
             <Bloom
               mipmapBlur
               resolutionScale={0.5}
-              luminanceThreshold={lightingMood === 'day' ? 1.15 : 0.96}
+              luminanceThreshold={lightingMood === 'day' ? 1.28 : 0.96}
               luminanceSmoothing={0.34}
-              intensity={lightingMood === 'evening' ? 0.52 : lightingMood === 'sunset' ? 0.42 : 0.24}
+              intensity={lightingMood === 'evening' ? 0.54 : lightingMood === 'sunset' ? 0.42 : 0.14}
               radius={0.62}
             />
           </EffectComposer>

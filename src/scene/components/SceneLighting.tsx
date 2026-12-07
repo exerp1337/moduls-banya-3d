@@ -1,23 +1,10 @@
-import { Component, Suspense, useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, Environment, Lightformer } from '@react-three/drei';
+import * as THREE from 'three';
 import type { GraphicsPreset, LightingMood } from '@/store/useConfiguratorStore';
-import { withBase } from '@/scene/utils/assets';
+import { getPreloadedAssets } from '@/scene/assets/sceneAssetPreloader';
 import { SkyDome } from './SkyDome';
-
-class HdriErrorBoundary extends Component<
-  { fallback: ReactNode; children: ReactNode },
-  { hasError: boolean }
-> {
-  state = { hasError: false };
-  static getDerivedStateFromError() {
-    return { hasError: true };
-  }
-  render() {
-    if (this.state.hasError) return this.props.fallback;
-    return this.props.children;
-  }
-}
 
 function ProceduralEnvFallback({ mood }: { mood: LightingMood }) {
   const isEve = mood === 'evening';
@@ -90,26 +77,66 @@ export function ShadowMapController({
   return null;
 }
 
+function PreloadedEnvironment({
+  mood,
+  envIntensity,
+}: {
+  mood: LightingMood;
+  envIntensity: number;
+}) {
+  const { gl, scene } = useThree();
+
+  const bakedTargets = useMemo(() => {
+    const hdris = getPreloadedAssets().hdris;
+    const pmrem = new THREE.PMREMGenerator(gl);
+    pmrem.compileEquirectangularShader();
+    const out: Record<LightingMood, THREE.WebGLRenderTarget | null> = {
+      day: hdris.day ? pmrem.fromEquirectangular(hdris.day) : null,
+      sunset: hdris.sunset ? pmrem.fromEquirectangular(hdris.sunset) : null,
+      evening: hdris.evening ? pmrem.fromEquirectangular(hdris.evening) : null,
+    };
+    pmrem.dispose();
+    return out;
+  }, [gl]);
+
+  useEffect(() => {
+    return () => {
+      Object.values(bakedTargets).forEach((rt) => rt?.dispose());
+    };
+  }, [bakedTargets]);
+
+  useEffect(() => {
+    const target = bakedTargets[mood];
+    if (target) {
+      scene.environment = target.texture;
+      scene.environmentIntensity = envIntensity;
+    }
+    return () => {
+      if (target && scene.environment === target.texture) {
+        scene.environment = null;
+      }
+    };
+  }, [scene, bakedTargets, mood, envIntensity]);
+
+  if (!bakedTargets[mood]) {
+    return <ProceduralEnvFallback mood={mood} />;
+  }
+  return null;
+}
+
 export function SceneLighting({
   mood,
   graphicsPreset,
   shadowBakeKey,
+  contactShadowsKey,
 }: {
   mood: LightingMood;
   graphicsPreset: GraphicsPreset;
   shadowBakeKey: string;
+  contactShadowsKey: string;
 }) {
-  const isDay = mood === 'day';
   const isSun = mood === 'sunset';
   const isEve = mood === 'evening';
-
-  const hdriPath =
-    mood === 'day'
-      ? '/hdri/day.hdr'
-      : mood === 'sunset'
-        ? '/hdri/sunset.hdr'
-        : '/hdri/evening.hdr';
-  const hdriUrl = withBase(hdriPath);
 
   const shadowSize = graphicsPreset === 'ultra' ? 2048 : graphicsPreset === 'standard' ? 1536 : 1024;
   const envIntensity = isEve ? 0.26 : isSun ? 0.56 : 0.74;
@@ -122,12 +149,7 @@ export function SceneLighting({
         args={[isEve ? '#0C1422' : isSun ? '#C28562' : '#CBDCEB', 26, isEve ? 88 : 85]}
       />
       <SkyDome mood={mood} />
-
-      <HdriErrorBoundary fallback={<ProceduralEnvFallback mood={mood} />}>
-        <Suspense fallback={<ProceduralEnvFallback mood={mood} />}>
-          <Environment key={hdriUrl} files={hdriUrl} environmentIntensity={envIntensity} />
-        </Suspense>
-      </HdriErrorBoundary>
+      <PreloadedEnvironment mood={mood} envIntensity={envIntensity} />
 
       <ambientLight
         intensity={isEve ? 0.08 : isSun ? 0.14 : 0.16}
@@ -142,7 +164,7 @@ export function SceneLighting({
 
       {/* Key Sun / Moon Directional Light */}
       <directionalLight
-        key={`key-${graphicsPreset}-${mood}`}
+        key={`key-${graphicsPreset}`}
         position={isEve ? [10, 11, 8] : isSun ? [17, 4.2, 8.5] : [14.5, 8.2, 6.2]}
         intensity={isEve ? 0.44 : isSun ? 2.85 : 3.2}
         color={isEve ? '#7FA2E0' : isSun ? '#FFAB66' : '#FFE9C8'}
@@ -170,7 +192,7 @@ export function SceneLighting({
 
       {graphicsPreset !== 'eco' && (
         <ContactShadows
-          key={`cs-${shadowBakeKey}-${graphicsPreset}`}
+          key={`cs-${contactShadowsKey}-${graphicsPreset}`}
           position={[0, 0.006, 0]}
           opacity={isEve ? 0.36 : isSun ? 0.45 : 0.50}
           scale={18}

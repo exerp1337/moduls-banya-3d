@@ -12,7 +12,7 @@ import type {
   SteamWoodId,
 } from '@/config/saunaModels';
 import type { GraphicsPreset, LightingMood } from '@/store/useConfiguratorStore';
-import { withBase } from '@/scene/utils/assets';
+import { getPreloadedAssets, preloadAllSceneAssets } from '@/scene/assets/sceneAssetPreloader';
 
 export interface PbrTextureSet {
   albedo?: THREE.Texture;
@@ -33,60 +33,6 @@ export interface SceneTextures {
   rock: PbrTextureSet;
 }
 
-function loadTexAsync(
-  loader: THREE.TextureLoader,
-  path: string,
-  colorSpace: THREE.ColorSpace,
-  anisotropy: number,
-  repeatX = 1,
-  repeatY = 1,
-): Promise<THREE.Texture | undefined> {
-  return new Promise((resolve) => {
-    loader.load(
-      withBase(path),
-      (tex) => {
-        tex.colorSpace = colorSpace;
-        tex.wrapS = THREE.RepeatWrapping;
-        tex.wrapT = THREE.RepeatWrapping;
-        tex.repeat.set(repeatX, repeatY);
-        tex.anisotropy = anisotropy;
-        tex.needsUpdate = true;
-        resolve(tex);
-      },
-      undefined,
-      () => resolve(undefined),
-    );
-  });
-}
-
-async function loadPbrSetAsync(
-  loader: THREE.TextureLoader,
-  folder: string,
-  anisotropy: number,
-  useNeutralAlbedo = false,
-  repeatX = 1,
-  repeatY = 1,
-): Promise<PbrTextureSet> {
-  const base = `/textures/${folder}`;
-  const [albedo, normal, roughness] = await Promise.all([
-    loadTexAsync(
-      loader,
-      `${base}/${useNeutralAlbedo ? 'albedo_neutral.webp' : 'albedo.webp'}`,
-      THREE.SRGBColorSpace,
-      anisotropy,
-      repeatX,
-      repeatY,
-    ),
-    loadTexAsync(loader, `${base}/normal.webp`, THREE.NoColorSpace, anisotropy, repeatX, repeatY),
-    loadTexAsync(loader, `${base}/roughness.webp`, THREE.NoColorSpace, anisotropy, repeatX, repeatY),
-  ]);
-  return { albedo, normal, roughness };
-}
-
-/**
- * Generates clean world-scale planar box UVs (in meters) so wood planks, metal sheets,
- * tiles, and pavers maintain exact physical scale regardless of wall/slab dimensions.
- */
 export function createWorldBoxGeometry(
   width: number,
   height: number,
@@ -139,7 +85,7 @@ export function applyWorldBoxUVs(
   uv.needsUpdate = true;
 }
 
-const EMPTY_TEXTURES: SceneTextures = {
+export const EMPTY_TEXTURES: SceneTextures = {
   ready: false,
   claddingNeutral: {},
   interiorWoodNeutral: {},
@@ -152,52 +98,40 @@ const EMPTY_TEXTURES: SceneTextures = {
   rock: {},
 };
 
+function applyAnisotropy(textures: SceneTextures, anisotropy: number): void {
+  Object.values(textures).forEach((entry) => {
+    if (!entry || typeof entry !== 'object') return;
+    const set = entry as PbrTextureSet;
+    (['albedo', 'normal', 'roughness'] as const).forEach((k) => {
+      const tex = set[k];
+      if (tex && tex.anisotropy !== anisotropy) {
+        tex.anisotropy = anisotropy;
+        tex.needsUpdate = true;
+      }
+    });
+  });
+}
+
 export function useSceneTextures(graphicsPreset: GraphicsPreset): SceneTextures {
   const anisotropy = graphicsPreset === 'ultra' ? 16 : graphicsPreset === 'standard' ? 8 : 2;
-  const [textures, setTextures] = useState<SceneTextures>(EMPTY_TEXTURES);
+  const [textures, setTextures] = useState<SceneTextures>(() => {
+    const pre = getPreloadedAssets();
+    return pre.loaded ? pre.textures : EMPTY_TEXTURES;
+  });
 
   useEffect(() => {
     let cancelled = false;
-    const loader = new THREE.TextureLoader();
-    loader.setCrossOrigin('anonymous');
-
-    // Wave 1: prioritize sauna hero textures (wood + metal + tiles) so the cabin renders sharp first
-    Promise.all([
-      loadPbrSetAsync(loader, 'wood_cladding', anisotropy, true, 1, 1),
-      loadPbrSetAsync(loader, 'wood_interior', anisotropy, true, 1, 1),
-      loadPbrSetAsync(loader, 'wood_deck', anisotropy, false, 1, 1),
-      loadPbrSetAsync(loader, 'metal_roof', anisotropy, true, 1, 1),
-      loadPbrSetAsync(loader, 'tile', anisotropy, false, 1, 1),
-    ]).then(([claddingNeutral, interiorWoodNeutral, deckWood, metalRoofNeutral, tile]) => {
-      if (cancelled) return;
-      setTextures((prev) => ({
-        ...prev,
-        claddingNeutral,
-        interiorWoodNeutral,
-        deckWood,
-        metalRoofNeutral,
-        tile,
-      }));
-
-      // Wave 2: ground site textures load right after Wave 1 without starving cabin textures
-      Promise.all([
-        loadPbrSetAsync(loader, 'gravel', anisotropy, false, 1, 1),
-        loadPbrSetAsync(loader, 'pavers', anisotropy, false, 1, 1),
-        loadPbrSetAsync(loader, 'lawn', anisotropy, false, 28, 28),
-        loadPbrSetAsync(loader, 'rock', anisotropy, false, 1, 1),
-      ]).then(([gravel, pavers, lawn, rock]) => {
+    const pre = getPreloadedAssets();
+    if (pre.loaded) {
+      applyAnisotropy(pre.textures, anisotropy);
+      setTextures(pre.textures);
+    } else {
+      preloadAllSceneAssets().then((assets) => {
         if (cancelled) return;
-        setTextures((prev) => ({
-          ...prev,
-          ready: true,
-          gravel,
-          pavers,
-          lawn,
-          rock,
-        }));
+        applyAnisotropy(assets.textures, anisotropy);
+        setTextures(assets.textures);
       });
-    });
-
+    }
     return () => {
       cancelled = true;
     };
@@ -339,7 +273,6 @@ export function useSaunaMaterials(
       envMapIntensity: 0.8,
     });
 
-    const isDay = mood === 'day';
     const glass: THREE.Material =
       graphicsPreset === 'eco'
         ? new THREE.MeshStandardMaterial({
@@ -347,7 +280,7 @@ export function useSaunaMaterials(
             roughness: 0.08,
             metalness: 0.18,
             transparent: true,
-            opacity: isDay ? 0.36 : 0.22,
+            opacity: 0.36,
             depthWrite: false,
             envMapIntensity: 1.5,
           })
@@ -359,9 +292,9 @@ export function useSaunaMaterials(
             reflectivity: 0.92,
             clearcoat: graphicsPreset === 'ultra' ? 0.65 : 0.25,
             clearcoatRoughness: 0.06,
-            envMapIntensity: isDay ? 1.85 : 1.35,
+            envMapIntensity: 1.85,
             transparent: true,
-            opacity: isDay ? 0.34 : 0.20,
+            opacity: 0.34,
             depthWrite: false,
           });
 
@@ -471,12 +404,10 @@ export function useSaunaMaterials(
       metalness: 0.0,
     });
 
-    const litOn = hasArchLighting;
-    const ledIntensity = mood === 'evening' ? 3.2 : mood === 'sunset' ? 2.4 : 0.9;
     const ledEmissive = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(litOn ? '#FFE6BA' : '#4A473E'),
-      emissive: new THREE.Color(litOn ? '#FFBA66' : '#000000'),
-      emissiveIntensity: litOn ? ledIntensity : 0,
+      color: new THREE.Color('#FFE6BA'),
+      emissive: new THREE.Color('#FFBA66'),
+      emissiveIntensity: 0.9,
       roughness: 0.35,
     });
 
@@ -521,10 +452,27 @@ export function useSaunaMaterials(
     claddingOrientation,
     roofOpt.hex,
     steamOpt.hex,
-    hasArchLighting,
-    mood,
     graphicsPreset,
   ]);
+
+  // Mutate mood & LED-only properties in place so switching День/Закат/Вечер never recompiles PBR shaders
+  useEffect(() => {
+    const isDay = mood === 'day';
+    const glassMat = bundle.glass as THREE.MeshStandardMaterial;
+    glassMat.opacity = isDay
+      ? graphicsPreset === 'eco'
+        ? 0.36
+        : 0.34
+      : graphicsPreset === 'eco'
+        ? 0.22
+        : 0.20;
+    glassMat.envMapIntensity = graphicsPreset === 'eco' ? 1.5 : isDay ? 1.85 : 1.35;
+
+    const ledIntensity = mood === 'evening' ? 3.2 : mood === 'sunset' ? 2.4 : 0.9;
+    bundle.ledEmissive.color.set(hasArchLighting ? '#FFE6BA' : '#4A473E');
+    bundle.ledEmissive.emissive.set(hasArchLighting ? '#FFBA66' : '#000000');
+    bundle.ledEmissive.emissiveIntensity = hasArchLighting ? ledIntensity : 0;
+  }, [bundle, mood, hasArchLighting, graphicsPreset]);
 
   useEffect(() => {
     return () => {

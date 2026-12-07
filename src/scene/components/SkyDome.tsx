@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { LightingMood } from '@/store/useConfiguratorStore';
-import { withBase } from '@/scene/utils/assets';
+import { getPreloadedAssets } from '@/scene/assets/sceneAssetPreloader';
 
 const VERT = /* glsl */ `
   varying vec3 vDir;
@@ -83,56 +83,29 @@ const FRAG = /* glsl */ `
   }
 `;
 
-const SKY_PANO_MAP: Record<
-  LightingMood,
-  { path: string; texKey: 'uDayPano' | 'uSunPano' | 'uEvePano'; flagKey: 'uHasDayTex' | 'uHasSunTex' | 'uHasEveTex' }
-> = {
-  day: { path: '/textures/backdrop/day_sky_pano.webp', texKey: 'uDayPano', flagKey: 'uHasDayTex' },
-  sunset: { path: '/textures/backdrop/sunset_sky_pano.webp', texKey: 'uSunPano', flagKey: 'uHasSunTex' },
-  evening: { path: '/textures/backdrop/evening_sky_pano.webp', texKey: 'uEvePano', flagKey: 'uHasEveTex' },
-};
-
 export function SkyDome({ mood }: { mood: LightingMood }) {
   const matRef = useRef<THREE.ShaderMaterial>(null);
-  const loadedRef = useRef<Record<LightingMood, boolean>>({ day: false, sunset: false, evening: false });
 
-  const uniforms = useMemo(
-    () => ({
-      uDayPano: { value: new THREE.Texture() },
-      uSunPano: { value: new THREE.Texture() },
-      uEvePano: { value: new THREE.Texture() },
-      uHasDayTex: { value: 0.0 },
-      uHasSunTex: { value: 0.0 },
-      uHasEveTex: { value: 0.0 },
+  const uniforms = useMemo(() => {
+    const panos = getPreloadedAssets().skyPanos;
+    return {
+      uDayPano: { value: panos.day ?? new THREE.Texture() },
+      uSunPano: { value: panos.sunset ?? new THREE.Texture() },
+      uEvePano: { value: panos.evening ?? new THREE.Texture() },
+      uHasDayTex: { value: panos.day ? 1.0 : 0.0 },
+      uHasSunTex: { value: panos.sunset ? 1.0 : 0.0 },
+      uHasEveTex: { value: panos.evening ? 1.0 : 0.0 },
       uDayW: { value: mood === 'day' ? 1.0 : 0.0 },
       uSunW: { value: mood === 'sunset' ? 1.0 : 0.0 },
       uEveW: { value: mood === 'evening' ? 1.0 : 0.0 },
       uAzimuthOffset: { value: 0.95 },
-    }),
-    [],
-  );
-
-  useEffect(() => {
-    if (loadedRef.current[mood]) return;
-    loadedRef.current[mood] = true;
-    const { path, texKey, flagKey } = SKY_PANO_MAP[mood];
-    const loader = new THREE.TextureLoader();
-    loader.setCrossOrigin('anonymous');
-    loader.load(withBase(path), (tex) => {
-      tex.minFilter = THREE.LinearFilter;
-      tex.magFilter = THREE.LinearFilter;
-      tex.generateMipmaps = false;
-      if (matRef.current) {
-        matRef.current.uniforms[texKey].value = tex;
-        matRef.current.uniforms[flagKey].value = 1.0;
-      }
-    });
-  }, [mood]);
+    };
+  }, []);
 
   useFrame((_, delta) => {
     const mat = matRef.current;
     if (!mat) return;
-    const step = Math.min(1, delta * 4.5);
+    const step = Math.min(1, delta * 10.0);
     const tDay = mood === 'day' ? 1 : 0;
     const tSun = mood === 'sunset' ? 1 : 0;
     const tEve = mood === 'evening' ? 1 : 0;

@@ -56,7 +56,7 @@ function detectInitialGraphicsPreset(): GraphicsPreset {
   return isSmallOrTouch || lowCores ? 'eco' : 'standard';
 }
 
-const initialModel = getSaunaModel('7068511');
+const initialModel = getSaunaModel('7724257');
 
 export const useConfiguratorStore = create<ConfiguratorState>((set, get) => ({
   modelId: initialModel.id,
@@ -90,7 +90,7 @@ export const useConfiguratorStore = create<ConfiguratorState>((set, get) => ({
       foundationType: model.defaultFoundation,
       hasPlungeTub: model.defaultPlungeTub,
       hasPergola: model.defaultPergola,
-      cameraPreset: 'hero',
+      cameraPreset: s.roofCutaway ? 'cutaway' : 'hero',
       cameraTrigger: s.cameraTrigger + 1,
     }));
   },

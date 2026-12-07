@@ -12,16 +12,13 @@ export type SteamWoodId = 'alder' | 'thermo_alder' | 'cedar';
 export type StoveTypeId = 'wood_mesh' | 'wood_panoramic' | 'electric';
 export type FoundationTypeId = 'screw_piles' | 'concrete_piles' | 'firewood_skirt';
 
-export type SaunaModelId =
-  | '7068511'
-  | '6909223'
-  | '7724257'
-  | '7541392'
-  | '7353288'
-  | '7291485';
+export type SaunaCategory = 'single' | 'double';
+
+export type SaunaModelId = '7724257' | '7541392' | '7353288' | '7291485';
 
 export interface SaunaModelSpec {
   id: SaunaModelId;
+  category: SaunaCategory;
   projectNumber: string;
   name: string;
   shortLabel: string;
@@ -49,59 +46,8 @@ export interface SaunaModelSpec {
 
 export const SAUNA_MODELS: SaunaModelSpec[] = [
   {
-    id: '7068511',
-    projectNumber: '№ 7068511',
-    name: 'Модульная баня 15,6 м²',
-    shortLabel: '15,6 м² · 6×2,6 м',
-    areaLabel: '15,6 м²',
-    areaM2: 15.6,
-    widthM: 6.0,
-    depthM: 2.6,
-    wallHeightM: 2.55,
-    roofType: 'flat',
-    gablePitchM: 0,
-    basePriceByn: 31200,
-    layoutSummary: 'Парная 3,8 м², душевая зона, комната отдыха 7,5 м² и крытая терраса с реечной ширмой',
-    terraceLabel: 'Крытая терраса под общей кровлей',
-    defaultFinish: 'espresso',
-    defaultOrientation: 'vertical',
-    defaultRoofColor: 'ral9005',
-    defaultFoundation: 'screw_piles',
-    defaultPlungeTub: false,
-    includesTubInBase: false,
-    defaultPergola: true,
-    extImage: '/references/7068511-ext.webp',
-    planImage: '/references/7068511-plan.webp',
-    projectUrl: 'https://modulsdom-brest.by/projects/7068511',
-  },
-  {
-    id: '6909223',
-    projectNumber: '№ 6909223',
-    name: 'Модульная баня 21 м²',
-    shortLabel: '21 м² · 7×3 м',
-    areaLabel: '21 м²',
-    areaM2: 21,
-    widthM: 7.0,
-    depthM: 3.0,
-    wallHeightM: 2.6,
-    roofType: 'flat',
-    gablePitchM: 0,
-    basePriceByn: 42000,
-    layoutSummary: 'Парная, душевая, комната отдыха и сквозная фасадная веранда с двумя шезлонгами',
-    terraceLabel: 'Фасадная терраса с навесом',
-    defaultFinish: 'honey_pine',
-    defaultOrientation: 'horizontal',
-    defaultRoofColor: 'ral9005',
-    defaultFoundation: 'screw_piles',
-    defaultPlungeTub: false,
-    includesTubInBase: false,
-    defaultPergola: false,
-    extImage: '/references/6909223-ext.webp',
-    planImage: '/references/6909223-plan.webp',
-    projectUrl: 'https://modulsdom-brest.by/projects/6909223',
-  },
-  {
     id: '7724257',
+    category: 'single',
     projectNumber: '№ 7724257',
     name: 'Модульная баня 24 м² с купелью',
     shortLabel: '24 м² · 8×3 м',
@@ -113,7 +59,7 @@ export const SAUNA_MODELS: SaunaModelSpec[] = [
     roofType: 'flat',
     gablePitchM: 0,
     basePriceByn: 38500,
-    layoutSummary: 'Открытая пергола под купель Фурако, панорамный двойной вход, парная, душевая и комната отдыха',
+    layoutSummary: 'Пергола с купелью Фурако 8,63 м², комната отдыха 5,00 м² и парная 4,74 м²',
     terraceLabel: 'Терраса-пергола с зоной купели',
     defaultFinish: 'graphite',
     defaultOrientation: 'horizontal',
@@ -128,6 +74,7 @@ export const SAUNA_MODELS: SaunaModelSpec[] = [
   },
   {
     id: '7541392',
+    category: 'single',
     projectNumber: '№ 7541392',
     name: 'Модульная баня 24 м² Комби',
     shortLabel: '24 м² · 8×3 м Комби',
@@ -139,7 +86,7 @@ export const SAUNA_MODELS: SaunaModelSpec[] = [
     roofType: 'flat',
     gablePitchM: 0,
     basePriceByn: 48000,
-    layoutSummary: 'Комбинированный фасад (кедр + профлист RAL 7024), панорамный портал, парная и просторная КО',
+    layoutSummary: 'Комната отдыха 11,04 м² с диваном и кухней, санузел 2,39 м² и парная 4,75 м² (комби кедр + RAL 7024)',
     terraceLabel: 'Входной подиум из террасной доски',
     defaultFinish: 'combo_cedar_metal',
     defaultOrientation: 'vertical',
@@ -154,6 +101,7 @@ export const SAUNA_MODELS: SaunaModelSpec[] = [
   },
   {
     id: '7353288',
+    category: 'double',
     projectNumber: '№ 7353288',
     name: 'Баня 31,2 м² Двускатная',
     shortLabel: '31,2 м² · 5,2×6 м',
@@ -180,6 +128,7 @@ export const SAUNA_MODELS: SaunaModelSpec[] = [
   },
   {
     id: '7291485',
+    category: 'double',
     projectNumber: '№ 7291485',
     name: 'Баня-дом 48 м² Флагман',
     shortLabel: '48 м² · 6×8 м',
@@ -187,11 +136,11 @@ export const SAUNA_MODELS: SaunaModelSpec[] = [
     areaM2: 48,
     widthM: 8.0,
     depthM: 6.0,
-    wallHeightM: 2.55,
+    wallHeightM: 2.65,
     roofType: 'gable',
     gablePitchM: 0.85,
     basePriceByn: 88000,
-    layoutSummary: 'Флагман для жизни и отдыха: кухня-гостиная 20,9 м², спальня, санузел, парная и трапециевидные окна',
+    layoutSummary: 'Кухня-гостиная 20,93 м², спальня 8,40 м², санузел 5,24 м², парная 4,71 м² и панорамный торец',
     terraceLabel: 'Боковое крыльцо с перилами + дровница',
     defaultFinish: 'honey_pine',
     defaultOrientation: 'vertical',

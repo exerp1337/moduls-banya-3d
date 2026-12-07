@@ -22,9 +22,10 @@ function getCameraGoal(model: SaunaModelSpec, preset: CameraPreset): CameraGoal 
         target: new THREE.Vector3(-0.9, 1.35, 0.3),
       };
     case 'cutaway':
+      // High front-top overview matching CAD blueprint orientation (-Z top, +Z bottom, -X left, +X right)
       return {
-        position: new THREE.Vector3(4.6 * scale, 7.6 * scale, 6.8 * scale),
-        target: new THREE.Vector3(0, 1.1, 0),
+        position: new THREE.Vector3(0.0, 9.2 * scale, 4.6 * scale),
+        target: new THREE.Vector3(0, 0.85, 0.25),
       };
     case 'interior':
       return {

@@ -11,7 +11,7 @@ import {
   STOVE_OPTIONS,
 } from '@/config/options';
 import { formatByn } from '@/config/pricing';
-import { getSaunaModel, SAUNA_MODELS } from '@/config/saunaModels';
+import { getSaunaModel, SAUNA_MODELS, type SaunaCategory } from '@/config/saunaModels';
 import { useConfiguratorStore, type ConfigTab } from '@/store/useConfiguratorStore';
 import { withBase } from '@/scene/utils/assets';
 
@@ -19,6 +19,11 @@ const TABS: { id: ConfigTab; label: string }[] = [
   { id: 'project', label: 'Проект' },
   { id: 'finish', label: 'Отделка' },
   { id: 'options', label: 'Опции' },
+];
+
+const MODEL_GROUPS: { category: SaunaCategory; title: string }[] = [
+  { category: 'single', title: 'Одномодульные' },
+  { category: 'double', title: 'Двухмодульные' },
 ];
 
 export function ConfiguratorControls() {
@@ -83,51 +88,68 @@ export function ConfiguratorControls() {
                 <h2 className="text-sm font-extrabold text-[#161B17]">
                   Модельный ряд Modul S
                 </h2>
-                <span className="text-xs font-medium text-[#5C655E]">6 типовых проектов</span>
+                <span className="text-xs font-medium text-[#5C655E]">4 точных проекта</span>
               </div>
 
-              <div className="space-y-2.5">
-                {SAUNA_MODELS.map((m) => {
-                  const selected = m.id === modelId;
+              <div className="space-y-4">
+                {MODEL_GROUPS.map((grp) => {
+                  const groupModels = SAUNA_MODELS.filter((m) => m.category === grp.category);
                   return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => selectModel(m.id)}
-                      className={`group flex w-full items-center gap-3 rounded-2xl border p-2.5 text-left transition-all ${
-                        selected
-                          ? 'border-[#1F3024] bg-[#1F3024]/[0.04] ring-1 ring-[#1F3024]'
-                          : 'border-[#1F3024]/12 bg-white hover:border-[#1F3024]/35'
-                      }`}
-                    >
-                      <img
-                        src={withBase(m.extImage)}
-                        alt={m.name}
-                        className="h-16 w-20 shrink-0 rounded-xl object-cover"
-                        loading="lazy"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span className="text-[11px] font-bold text-[#5C655E]">
-                            {m.projectNumber}
-                          </span>
-                          <span className="rounded-md bg-[#F3F0E8] px-1.5 py-0.5 text-[10px] font-bold text-[#1F3024]">
-                            {m.roofType === 'gable' ? 'Двускатная' : 'Плоская'}
-                          </span>
-                        </div>
-                        <div className="mt-0.5 truncate text-sm font-extrabold text-[#161B17]">
-                          {m.name}
-                        </div>
-                        <div className="mt-1 flex items-center justify-between text-xs">
-                          <span className="font-medium text-[#5C655E]">
-                            {m.widthM} × {m.depthM} м
-                          </span>
-                          <span className="font-extrabold tabular-nums text-[#1F3024]">
-                            {formatByn(m.basePriceByn)}
-                          </span>
-                        </div>
+                    <div key={grp.category}>
+                      <div className="mb-1.5 flex items-center justify-between">
+                        <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#5C655E]">
+                          {grp.title}
+                        </span>
+                        <span className="rounded-md bg-[#F3F0E8] px-1.5 py-0.5 text-[10px] font-bold text-[#1F3024]">
+                          {groupModels.length} проекта
+                        </span>
                       </div>
-                    </button>
+                      <div className="space-y-2.5">
+                        {groupModels.map((m) => {
+                          const selected = m.id === modelId;
+                          return (
+                            <button
+                              key={m.id}
+                              type="button"
+                              onClick={() => selectModel(m.id)}
+                              className={`group flex w-full items-center gap-3 rounded-2xl border p-2.5 text-left transition-all ${
+                                selected
+                                  ? 'border-[#1F3024] bg-[#1F3024]/[0.04] ring-1 ring-[#1F3024]'
+                                  : 'border-[#1F3024]/12 bg-white hover:border-[#1F3024]/35'
+                              }`}
+                            >
+                              <img
+                                src={withBase(m.extImage)}
+                                alt={m.name}
+                                className="h-16 w-20 shrink-0 rounded-xl object-cover"
+                                loading="lazy"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-1.5">
+                                  <span className="text-[11px] font-bold text-[#5C655E]">
+                                    {m.projectNumber}
+                                  </span>
+                                  <span className="rounded-md bg-[#F3F0E8] px-1.5 py-0.5 text-[10px] font-bold text-[#1F3024]">
+                                    {m.roofType === 'gable' ? 'Двускатная' : 'Плоская'}
+                                  </span>
+                                </div>
+                                <div className="mt-0.5 truncate text-sm font-extrabold text-[#161B17]">
+                                  {m.name}
+                                </div>
+                                <div className="mt-1 flex items-center justify-between text-xs">
+                                  <span className="font-medium text-[#5C655E]">
+                                    {m.widthM} × {m.depthM} м
+                                  </span>
+                                  <span className="font-extrabold tabular-nums text-[#1F3024]">
+                                    {formatByn(m.basePriceByn)}
+                                  </span>
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   );
                 })}
               </div>

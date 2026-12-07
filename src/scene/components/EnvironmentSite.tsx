@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
+import { getBlueprint } from '@/config/floorplans';
 import type { SaunaModelSpec } from '@/config/saunaModels';
 import type { GraphicsPreset, LightingMood } from '@/store/useConfiguratorStore';
 import type { SaunaMaterialBundle } from '@/scene/materials/materialFactory';
@@ -79,10 +80,12 @@ function GrassTufts({
   count,
   padW,
   padD,
+  padCZ,
 }: {
   count: number;
   padW: number;
   padD: number;
+  padCZ: number;
 }) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const geom = useMemo(() => {
@@ -121,16 +124,16 @@ function GrassTufts({
       const spread = 0.04 + rand() * 0.36;
       if (side === 0) {
         x = (rand() - 0.5) * (padW + 0.8);
-        z = 0.15 + halfD + spread;
+        z = padCZ + halfD + spread;
       } else if (side === 1) {
         x = (rand() - 0.5) * (padW + 0.8);
-        z = 0.15 - halfD - spread;
+        z = padCZ - halfD - spread;
       } else if (side === 2) {
         x = -halfW - spread;
-        z = 0.15 + (rand() - 0.5) * (padD + 0.6);
+        z = padCZ + (rand() - 0.5) * (padD + 0.6);
       } else {
         x = halfW + spread;
-        z = 0.15 + (rand() - 0.5) * (padD + 0.6);
+        z = padCZ + (rand() - 0.5) * (padD + 0.6);
       }
 
       dummy.position.set(x, 0, z);
@@ -146,7 +149,7 @@ function GrassTufts({
     inst.instanceMatrix.needsUpdate = true;
     if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
     inst.computeBoundingSphere();
-  }, [count, padW, padD]);
+  }, [count, padW, padD, padCZ]);
 
   useEffect(() => {
     return () => {
@@ -181,9 +184,12 @@ export function EnvironmentSite({
   graphicsPreset: GraphicsPreset;
   hasArchLighting: boolean;
 }) {
-  const padW = model.widthM + 2.2;
-  const padD = model.depthM + 2.6;
-  const frontZ = model.depthM / 2;
+  const bp = useMemo(() => getBlueprint(model.id), [model.id]);
+  const extraFront = bp.attachedTerrace ? bp.attachedTerrace.zMax - model.depthM / 2 : 0;
+  const padW = model.widthM + 2.4;
+  const padD = model.depthM + extraFront + 2.8;
+  const padCZ = extraFront / 2 + 0.15;
+  const frontZ = model.depthM / 2 + extraFront;
 
   const gravelGeo = useMemo(() => {
     const g = new THREE.BoxGeometry(padW, 0.045, padD);
@@ -222,19 +228,19 @@ export function EnvironmentSite({
       </mesh>
 
       {/* Crushed granite gravel pad under sauna */}
-      <mesh position={[0, 0.022, 0.15]} geometry={gravelGeo} material={materials.gravel} receiveShadow />
+      <mesh position={[0, 0.022, padCZ]} geometry={gravelGeo} material={materials.gravel} receiveShadow />
 
       {/* Sleek dark steel border curbing around gravel pad */}
-      <mesh position={[0, 0.026, 0.15 + padD / 2]} material={materials.trimMetal} receiveShadow>
+      <mesh position={[0, 0.026, padCZ + padD / 2]} material={materials.trimMetal} receiveShadow>
         <boxGeometry args={[padW + 0.06, 0.052, 0.04]} />
       </mesh>
-      <mesh position={[0, 0.026, 0.15 - padD / 2]} material={materials.trimMetal} receiveShadow>
+      <mesh position={[0, 0.026, padCZ - padD / 2]} material={materials.trimMetal} receiveShadow>
         <boxGeometry args={[padW + 0.06, 0.052, 0.04]} />
       </mesh>
-      <mesh position={[-padW / 2, 0.026, 0.15]} material={materials.trimMetal} receiveShadow>
+      <mesh position={[-padW / 2, 0.026, padCZ]} material={materials.trimMetal} receiveShadow>
         <boxGeometry args={[0.04, 0.052, padD]} />
       </mesh>
-      <mesh position={[padW / 2, 0.026, 0.15]} material={materials.trimMetal} receiveShadow>
+      <mesh position={[padW / 2, 0.026, padCZ]} material={materials.trimMetal} receiveShadow>
         <boxGeometry args={[0.04, 0.052, padD]} />
       </mesh>
 
@@ -361,7 +367,7 @@ export function EnvironmentSite({
       />
 
       {/* Instanced lawn edge grass tufts */}
-      <GrassTufts count={grassCount} padW={padW} padD={padD} />
+      <GrassTufts count={grassCount} padW={padW} padD={padD} padCZ={padCZ} />
     </group>
   );
 }

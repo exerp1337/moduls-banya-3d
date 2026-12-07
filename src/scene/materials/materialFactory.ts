@@ -167,7 +167,7 @@ export interface SaunaMaterialBundle {
 export function useSaunaMaterials(
   textures: SceneTextures,
   facadeFinishId: FacadeFinishId,
-  claddingOrientation: CladdingOrientation,
+  _claddingOrientation: CladdingOrientation,
   roofColorId: RoofColorId,
   steamWoodId: SteamWoodId,
   hasArchLighting: boolean,
@@ -444,19 +444,17 @@ export function useSaunaMaterials(
       firewoodBark,
       firewoodCut,
     };
-  }, [
-    textures,
-    finish.hex,
-    finish.accentHex,
-    finish.roughness,
-    claddingOrientation,
-    roofOpt.hex,
-    steamOpt.hex,
-    graphicsPreset,
-  ]);
+  }, [textures, graphicsPreset]);
 
-  // Mutate mood & LED-only properties in place so switching День/Закат/Вечер never recompiles PBR shaders
+  // Mutate colors, roughness, glass opacity, and LEDs in-place so switching models/finishes/moods never recompiles shaders
   useEffect(() => {
+    bundle.exteriorCladding.color.set(finish.hex);
+    bundle.exteriorCladding.roughness = finish.roughness;
+    bundle.comboMetalCladding.color.set(finish.accentHex ?? roofOpt.hex);
+    bundle.roofMetal.color.set(roofOpt.hex);
+    bundle.trimMetal.color.set(roofOpt.hex).multiplyScalar(0.82);
+    bundle.steamRoomWood.color.set(steamOpt.hex);
+
     const isDay = mood === 'day';
     const glassMat = bundle.glass as THREE.MeshStandardMaterial;
     glassMat.opacity = isDay
@@ -472,7 +470,17 @@ export function useSaunaMaterials(
     bundle.ledEmissive.color.set(hasArchLighting ? '#FFE6BA' : '#4A473E');
     bundle.ledEmissive.emissive.set(hasArchLighting ? '#FFBA66' : '#000000');
     bundle.ledEmissive.emissiveIntensity = hasArchLighting ? ledIntensity : 0;
-  }, [bundle, mood, hasArchLighting, graphicsPreset]);
+  }, [
+    bundle,
+    finish.hex,
+    finish.accentHex,
+    finish.roughness,
+    roofOpt.hex,
+    steamOpt.hex,
+    mood,
+    hasArchLighting,
+    graphicsPreset,
+  ]);
 
   useEffect(() => {
     return () => {

@@ -30,7 +30,10 @@ function GlbPropInner({
   hasArchLighting?: boolean;
 }) {
   const gltf = useGLTF(withBase(path));
+  const lampGlowsRef = useRef<THREE.MeshStandardMaterial[]>([]);
+
   const scene = useMemo(() => {
+    const glows: THREE.MeshStandardMaterial[] = [];
     const cloned = gltf.scene.clone(true);
     cloned.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
@@ -41,10 +44,9 @@ function GlbPropInner({
           mesh.material = overrideMaterial;
         } else if (mesh.material && !Array.isArray(mesh.material)) {
           const mat = mesh.material as THREE.MeshStandardMaterial;
-          if (mat.name === 'LampGlow' && mood) {
+          if (mat.name === 'LampGlow') {
             const c = mat.clone();
-            const isActive = hasArchLighting && mood !== 'day';
-            c.emissiveIntensity = isActive ? (mood === 'evening' ? 3.8 : 2.5) : 0.15;
+            glows.push(c);
             mesh.material = c;
           } else if (
             mat.name === 'SpruceBoughs' ||
@@ -61,8 +63,17 @@ function GlbPropInner({
         }
       }
     });
+    lampGlowsRef.current = glows;
     return cloned;
-  }, [gltf.scene, castShadow, receiveShadow, overrideMaterial, mood, hasArchLighting]);
+  }, [gltf.scene, castShadow, receiveShadow, overrideMaterial]);
+
+  useEffect(() => {
+    const isActive = hasArchLighting && Boolean(mood) && mood !== 'day';
+    const intensity = isActive ? (mood === 'evening' ? 3.8 : 2.5) : 0.15;
+    lampGlowsRef.current.forEach((m) => {
+      m.emissiveIntensity = intensity;
+    });
+  }, [mood, hasArchLighting]);
 
   const s: [number, number, number] = typeof scale === 'number' ? [scale, scale, scale] : scale;
   return <primitive object={scene} position={position} rotation={rotation} scale={s} />;
@@ -161,7 +172,7 @@ function GrassTufts({
   if (count <= 0) return null;
   return (
     <instancedMesh
-      key={`grass-${count}-${padW}-${padD}`}
+      key={`grass-${count}`}
       ref={meshRef}
       args={[geom, undefined, count]}
       material={mat}
@@ -218,7 +229,6 @@ export function EnvironmentSite({
   }, [gravelGeo, paverMainGeo, paverStepGeo]);
 
   const grassCount = graphicsPreset === 'ultra' ? 750 : graphicsPreset === 'standard' ? 320 : 0;
-  const showLampGlow = hasArchLighting && mood !== 'day';
 
   return (
     <group>
@@ -261,7 +271,7 @@ export function EnvironmentSite({
         />
       ))}
 
-      {/* Path bollard lamps */}
+      {/* Path bollard lamps (pointLights handled by fixed-slot SceneDynamicLightRig) */}
       {[
         [-1.75, 0.04, frontZ + 1.45],
         [2.25, 0.04, frontZ + 2.15],
@@ -274,15 +284,6 @@ export function EnvironmentSite({
             mood={mood}
             hasArchLighting={hasArchLighting}
           />
-          {showLampGlow && (
-            <pointLight
-              position={[0, 0.62, 0]}
-              color="#FFB668"
-              intensity={mood === 'evening' ? 1.5 : 0.75}
-              distance={4.2}
-              decay={2}
-            />
-          )}
         </group>
       ))}
 

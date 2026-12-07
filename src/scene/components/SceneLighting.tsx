@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { ContactShadows, Environment, Lightformer } from '@react-three/drei';
+import { Environment, Lightformer } from '@react-three/drei';
 import * as THREE from 'three';
 import type { GraphicsPreset, LightingMood } from '@/store/useConfiguratorStore';
 import { getPreloadedAssets } from '@/scene/assets/sceneAssetPreloader';
@@ -124,16 +124,75 @@ function PreloadedEnvironment({
   return null;
 }
 
+function SoftGroundingShadow({
+  width,
+  depth,
+  opacity,
+}: {
+  width: number;
+  depth: number;
+  opacity: number;
+}) {
+  const shadowTex = useMemo(() => {
+    if (typeof document === 'undefined') return null;
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.clearRect(0, 0, size, size);
+      // Soft multi-layer elliptical AO shadow under sauna footprint
+      for (let i = 0; i < 18; i++) {
+        const t = i / 17;
+        const pad = 24 + t * 28;
+        const r = 24 + (1 - t) * 16;
+        const alpha = 0.042 * (1 - t * 0.65);
+        ctx.fillStyle = `rgba(10, 14, 11, ${alpha.toFixed(4)})`;
+        ctx.beginPath();
+        ctx.roundRect(pad, pad, size - pad * 2, size - pad * 2, r);
+        ctx.fill();
+      }
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  }, []);
+
+  useEffect(() => () => shadowTex?.dispose(), [shadowTex]);
+
+  if (!shadowTex) return null;
+  return (
+    <mesh
+      rotation={[-Math.PI / 2, 0, 0]}
+      position={[0, 0.047, 0]}
+      scale={[width + 0.85, depth + 0.85, 1]}
+      renderOrder={1}
+    >
+      <planeGeometry args={[1, 1]} />
+      <meshBasicMaterial
+        map={shadowTex}
+        transparent
+        opacity={opacity}
+        depthWrite={false}
+      />
+    </mesh>
+  );
+}
+
 export function SceneLighting({
   mood,
   graphicsPreset,
   shadowBakeKey,
-  contactShadowsKey,
+  modelWidth,
+  modelDepth,
 }: {
   mood: LightingMood;
   graphicsPreset: GraphicsPreset;
   shadowBakeKey: string;
-  contactShadowsKey: string;
+  modelWidth: number;
+  modelDepth: number;
 }) {
   const isSun = mood === 'sunset';
   const isEve = mood === 'evening';
@@ -181,25 +240,18 @@ export function SceneLighting({
         shadow-normalBias={0.018}
       />
 
-      {/* Cool sky shadow-side fill light */}
-      {!isEve && (
-        <directionalLight
-          position={[-11, 6.5, -6.5]}
-          intensity={isSun ? 0.52 : 0.46}
-          color={isSun ? '#7D92CC' : '#B7D6FF'}
-        />
-      )}
+      {/* Cool sky shadow-side fill light (always mounted so NUM_DIR_LIGHTS stays constant) */}
+      <directionalLight
+        position={[-11, 6.5, -6.5]}
+        intensity={isEve ? 0 : isSun ? 0.52 : 0.46}
+        color={isSun ? '#7D92CC' : '#B7D6FF'}
+      />
 
       {graphicsPreset !== 'eco' && (
-        <ContactShadows
-          key={`cs-${contactShadowsKey}-${graphicsPreset}`}
-          position={[0, 0.006, 0]}
-          opacity={isEve ? 0.36 : isSun ? 0.45 : 0.50}
-          scale={18}
-          blur={1.5}
-          far={2.8}
-          frames={1}
-          resolution={graphicsPreset === 'ultra' ? 1024 : 512}
+        <SoftGroundingShadow
+          width={modelWidth}
+          depth={modelDepth}
+          opacity={isEve ? 0.34 : isSun ? 0.42 : 0.46}
         />
       )}
     </>

@@ -105,7 +105,7 @@ export function SkyDome({ mood }: { mood: LightingMood }) {
   useFrame((_, delta) => {
     const mat = matRef.current;
     if (!mat) return;
-    const step = Math.min(1, delta * 10.0);
+    const step = Math.min(1, delta * 18.0);
     const tDay = mood === 'day' ? 1 : 0;
     const tSun = mood === 'sunset' ? 1 : 0;
     const tEve = mood === 'evening' ? 1 : 0;

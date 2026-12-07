@@ -244,7 +244,10 @@ function SconceInstanceInner({
   hasArchLighting: boolean;
 }) {
   const gltf = useGLTF(withBase(MODEL_PATHS.wallSconce));
+  const lampGlowsRef = useRef<THREE.MeshStandardMaterial[]>([]);
+
   const scene = useMemo(() => {
+    const glows: THREE.MeshStandardMaterial[] = [];
     const c = gltf.scene.clone(true);
     c.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) {
@@ -254,29 +257,27 @@ function SconceInstanceInner({
           const mat = mesh.material as THREE.MeshStandardMaterial;
           if (mat.name === 'LampGlow') {
             const m = mat.clone();
-            const lit = hasArchLighting && mood !== 'day';
-            m.emissiveIntensity = lit ? (mood === 'evening' ? 4.2 : 2.6) : 0.15;
+            glows.push(m);
             mesh.material = m;
           }
         }
       }
     });
+    lampGlowsRef.current = glows;
     return c;
-  }, [gltf.scene, mood, hasArchLighting]);
+  }, [gltf.scene]);
 
-  const showLight = hasArchLighting && mood !== 'day';
+  useEffect(() => {
+    const lit = hasArchLighting && mood !== 'day';
+    const intensity = lit ? (mood === 'evening' ? 4.2 : 2.6) : 0.15;
+    lampGlowsRef.current.forEach((m) => {
+      m.emissiveIntensity = intensity;
+    });
+  }, [mood, hasArchLighting]);
+
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
       <primitive object={scene} />
-      {showLight && (
-        <pointLight
-          position={[0, 0, 0.14]}
-          color="#FFB463"
-          intensity={mood === 'evening' ? 1.85 : 0.9}
-          distance={3.6}
-          decay={2}
-        />
-      )}
     </group>
   );
 }
@@ -322,7 +323,10 @@ function PlungeTubProp({
   hasArchLighting: boolean;
 }) {
   const gltf = useGLTF(withBase(MODEL_PATHS.plungeTub));
+  const waterMatsRef = useRef<THREE.MeshStandardMaterial[]>([]);
+
   const scene = useMemo(() => {
+    const waters: THREE.MeshStandardMaterial[] = [];
     const c = gltf.scene.clone(true);
     c.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) {
@@ -333,31 +337,32 @@ function PlungeTubProp({
           const mat = mesh.material as THREE.MeshStandardMaterial;
           if (mat.name === 'TubWater') {
             const w = mat.clone();
-            if (hasArchLighting && mood !== 'day') {
-              w.emissive = new THREE.Color('#2E8BA6');
-              w.emissiveIntensity = mood === 'evening' ? 0.65 : 0.3;
-            }
+            waters.push(w);
             mesh.material = w;
           }
         }
       }
     });
+    waterMatsRef.current = waters;
     return c;
-  }, [gltf.scene, mood, hasArchLighting]);
+  }, [gltf.scene]);
 
-  const showWarm = hasArchLighting && mood !== 'day';
+  useEffect(() => {
+    const lit = hasArchLighting && mood !== 'day';
+    waterMatsRef.current.forEach((w) => {
+      if (lit) {
+        w.emissive.set('#2E8BA6');
+        w.emissiveIntensity = mood === 'evening' ? 0.65 : 0.3;
+      } else {
+        w.emissive.set('#000000');
+        w.emissiveIntensity = 0;
+      }
+    });
+  }, [mood, hasArchLighting]);
+
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
       <primitive object={scene} />
-      {showWarm && (
-        <pointLight
-          position={[0, 1.35, 0.2]}
-          color="#7CD3EE"
-          intensity={mood === 'evening' ? 1.4 : 0.7}
-          distance={3.6}
-          decay={2}
-        />
-      )}
     </group>
   );
 }
@@ -656,6 +661,7 @@ export function SaunaArchitecture({
   doorsOpen,
   mood,
   graphicsPreset,
+  isActive = true,
 }: {
   model: SaunaModelSpec;
   materials: SaunaMaterialBundle;
@@ -670,6 +676,7 @@ export function SaunaArchitecture({
   doorsOpen: boolean;
   mood: LightingMood;
   graphicsPreset: GraphicsPreset;
+  isActive?: boolean;
 }) {
   const bp = useMemo(() => getBlueprint(model.id), [model.id]);
   const rotateUV = claddingOrientation === 'vertical';
@@ -692,6 +699,11 @@ export function SaunaArchitecture({
   useFrame((_, delta) => {
     if (roofGroupRef.current) {
       const targetY = roofCutaway ? 2.55 : 0;
+      if (!isActive) {
+        roofGroupRef.current.position.y = targetY;
+        roofGroupRef.current.visible = !roofCutaway;
+        return;
+      }
       roofGroupRef.current.position.y = THREE.MathUtils.lerp(
         roofGroupRef.current.position.y,
         targetY,
@@ -966,41 +978,39 @@ export function SaunaArchitecture({
             <mesh position={[-hw + 0.16, wallH / 2, hd - 0.12]} material={materials.trimMetal} castShadow>
               <boxGeometry args={[0.32, wallH, 0.24]} />
             </mesh>
-            {hasPergola && (
-              <group>
-                {/* Rear interior slatted privacy screen */}
-                {Array.from({ length: 12 }).map((_, idx) => (
-                  <mesh
-                    key={`p77-slat-${idx}`}
-                    position={[-2.12, 0.35 + idx * 0.17, -hd + wallT + 0.04]}
-                    material={materials.trimMetal}
-                    castShadow
-                  >
-                    <boxGeometry args={[3.4, 0.065, 0.04]} />
-                  </mesh>
-                ))}
-                {/* Open overhead pergola beams + rafters */}
-                <mesh position={[-2.12, wallH + 0.06, hd - 0.06]} material={materials.trimMetal} castShadow>
-                  <boxGeometry args={[3.75, 0.14, 0.1]} />
+            <group visible={hasPergola}>
+              {/* Rear interior slatted privacy screen */}
+              {Array.from({ length: 12 }).map((_, idx) => (
+                <mesh
+                  key={`p77-slat-${idx}`}
+                  position={[-2.12, 0.35 + idx * 0.17, -hd + wallT + 0.04]}
+                  material={materials.trimMetal}
+                  castShadow
+                >
+                  <boxGeometry args={[3.4, 0.065, 0.04]} />
                 </mesh>
-                <mesh position={[-2.12, wallH + 0.06, -hd + 0.06]} material={materials.trimMetal} castShadow>
-                  <boxGeometry args={[3.75, 0.14, 0.1]} />
+              ))}
+              {/* Open overhead pergola beams + rafters */}
+              <mesh position={[-2.12, wallH + 0.06, hd - 0.06]} material={materials.trimMetal} castShadow>
+                <boxGeometry args={[3.75, 0.14, 0.1]} />
+              </mesh>
+              <mesh position={[-2.12, wallH + 0.06, -hd + 0.06]} material={materials.trimMetal} castShadow>
+                <boxGeometry args={[3.75, 0.14, 0.1]} />
+              </mesh>
+              <mesh position={[-hw + 0.06, wallH + 0.06, 0]} material={materials.trimMetal} castShadow>
+                <boxGeometry args={[0.1, 0.14, model.depthM]} />
+              </mesh>
+              {Array.from({ length: 12 }).map((_, ri) => (
+                <mesh
+                  key={`p77-raf-${ri}`}
+                  position={[-3.75 + ri * 0.31, wallH + 0.08, 0]}
+                  material={materials.trimMetal}
+                  castShadow
+                >
+                  <boxGeometry args={[0.05, 0.1, model.depthM - 0.12]} />
                 </mesh>
-                <mesh position={[-hw + 0.06, wallH + 0.06, 0]} material={materials.trimMetal} castShadow>
-                  <boxGeometry args={[0.1, 0.14, model.depthM]} />
-                </mesh>
-                {Array.from({ length: 12 }).map((_, ri) => (
-                  <mesh
-                    key={`p77-raf-${ri}`}
-                    position={[-3.75 + ri * 0.31, wallH + 0.08, 0]}
-                    material={materials.trimMetal}
-                    castShadow
-                  >
-                    <boxGeometry args={[0.05, 0.1, model.depthM - 0.12]} />
-                  </mesh>
-                ))}
-              </group>
-            )}
+              ))}
+            </group>
           </group>
         )}
 
@@ -1079,8 +1089,8 @@ export function SaunaArchitecture({
         />
       ))}
 
-      {/* Furako Plunge Tub */}
-      {hasPlungeTub && (
+      {/* Furako Plunge Tub (always mounted; toggled via visibility for zero suspension) */}
+      <group visible={hasPlungeTub}>
         <Suspense fallback={null}>
           <PlungeTubProp
             position={bp.tubDefaultPos}
@@ -1089,7 +1099,7 @@ export function SaunaArchitecture({
             hasArchLighting={hasArchLighting}
           />
         </Suspense>
-      )}
+      </group>
 
       {/* CAD-Accurate Sauna Interior & Cutaway Labels */}
       <SaunaInterior
@@ -1100,6 +1110,7 @@ export function SaunaArchitecture({
         hasArchLighting={hasArchLighting}
         roofCutaway={roofCutaway}
         mood={mood}
+        isActive={isActive}
       />
 
       {/* Animated Roof Assembly (slides up & hides cleanly when roofCutaway is toggled!) */}
@@ -1263,7 +1274,7 @@ export function SaunaArchitecture({
         chimneyPos={[chimneyX, chimneyTopY + 0.25, chimneyZ]}
         showTubSteam={hasPlungeTub}
         tubPos={bp.tubDefaultPos}
-        enabled={graphicsPreset !== 'eco'}
+        enabled={isActive && graphicsPreset !== 'eco'}
       />
     </group>
   );

@@ -2,10 +2,11 @@ import { Suspense, useEffect, useMemo, useRef, type MutableRefObject } from 'rea
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Bloom, EffectComposer } from '@react-three/postprocessing';
 import * as THREE from 'three';
-import { getSaunaModel } from '@/config/saunaModels';
+import { getSaunaModel, SAUNA_MODELS } from '@/config/saunaModels';
 import { useConfiguratorStore } from '@/store/useConfiguratorStore';
 import { useSaunaMaterials, useSceneTextures } from '@/scene/materials/materialFactory';
 import { SceneLighting, ShadowMapController } from './components/SceneLighting';
+import { SceneDynamicLightRig } from './components/SceneDynamicLightRig';
 import { EnvironmentSite } from './components/EnvironmentSite';
 import { SaunaArchitecture } from './components/SaunaArchitecture';
 import { CameraRig } from './components/CameraRig';
@@ -58,23 +59,43 @@ function ScreenshotController({
   return null;
 }
 
-function FirstFrameNotifier({ onReady }: { onReady?: () => void }) {
+function SceneWarmupController({
+  modelGroupRefs,
+  activeModelId,
+  onFirstFrame,
+}: {
+  modelGroupRefs: MutableRefObject<Record<string, THREE.Group | null>>;
+  activeModelId: string;
+  onFirstFrame?: () => void;
+}) {
+  const { gl, scene, camera } = useThree();
   const framesRef = useRef(0);
-  const firedRef = useRef(false);
+  const warmedRef = useRef(false);
+  const readyRef = useRef(false);
 
   useFrame(() => {
-    if (firedRef.current) return;
     framesRef.current += 1;
-    if (framesRef.current >= 3) {
-      firedRef.current = true;
-      onReady?.();
+    if (!warmedRef.current && framesRef.current >= 2) {
+      warmedRef.current = true;
+      for (const grp of Object.values(modelGroupRefs.current)) {
+        if (grp) grp.visible = true;
+      }
+      gl.compile(scene, camera);
+      for (const [id, grp] of Object.entries(modelGroupRefs.current)) {
+        if (grp) grp.visible = id === activeModelId;
+      }
+      gl.shadowMap.needsUpdate = true;
+    }
+    if (!readyRef.current && framesRef.current >= 4) {
+      readyRef.current = true;
+      onFirstFrame?.();
     }
   });
 
   return null;
 }
 
-function SaunaStageContent() {
+function SaunaStageContent({ onFirstFrame }: { onFirstFrame?: () => void }) {
   const modelId = useConfiguratorStore((s) => s.modelId);
   const facadeFinish = useConfiguratorStore((s) => s.facadeFinish);
   const claddingOrientation = useConfiguratorStore((s) => s.claddingOrientation);
@@ -93,6 +114,7 @@ function SaunaStageContent() {
   const cameraTrigger = useConfiguratorStore((s) => s.cameraTrigger);
   const setFps = useConfiguratorStore((s) => s.setFps);
 
+  const modelGroupRefs = useRef<Record<string, THREE.Group | null>>({});
   const model = useMemo(() => getSaunaModel(modelId), [modelId]);
   const textures = useSceneTextures(graphicsPreset);
 
@@ -111,7 +133,6 @@ function SaunaStageContent() {
   );
 
   const shadowBakeKey = `${modelId}-${lightingMood}-${graphicsPreset}-${foundationType}-${hasPlungeTub}-${hasPergola}-${roofCutaway}-${doorsOpen}-${stoveType}`;
-  const contactShadowsKey = `${modelId}-${graphicsPreset}-${foundationType}-${hasPlungeTub}-${hasPergola}-${roofCutaway}-${doorsOpen}-${stoveType}`;
 
   return (
     <>
@@ -119,7 +140,16 @@ function SaunaStageContent() {
         mood={lightingMood}
         graphicsPreset={graphicsPreset}
         shadowBakeKey={shadowBakeKey}
-        contactShadowsKey={contactShadowsKey}
+        modelWidth={model.widthM}
+        modelDepth={model.depthM}
+      />
+
+      <SceneDynamicLightRig
+        model={model}
+        mood={lightingMood}
+        hasArchLighting={hasArchLighting}
+        hasPlungeTub={hasPlungeTub}
+        stoveType={stoveType}
       />
 
       <EnvironmentSite
@@ -130,25 +160,44 @@ function SaunaStageContent() {
         hasArchLighting={hasArchLighting}
       />
 
-      <SaunaArchitecture
-        model={model}
-        materials={materials}
-        claddingOrientation={claddingOrientation}
-        facadeFinish={facadeFinish}
-        stoveType={stoveType}
-        foundationType={foundationType}
-        hasPlungeTub={hasPlungeTub}
-        hasArchLighting={hasArchLighting}
-        hasPergola={hasPergola}
-        roofCutaway={roofCutaway}
-        doorsOpen={doorsOpen}
-        mood={lightingMood}
-        graphicsPreset={graphicsPreset}
-      />
+      {SAUNA_MODELS.map((m) => {
+        const active = m.id === modelId;
+        return (
+          <group
+            key={m.id}
+            ref={(el) => {
+              modelGroupRefs.current[m.id] = el;
+            }}
+            visible={active}
+          >
+            <SaunaArchitecture
+              model={m}
+              materials={materials}
+              claddingOrientation={active ? claddingOrientation : m.defaultOrientation}
+              facadeFinish={facadeFinish}
+              stoveType={stoveType}
+              foundationType={foundationType}
+              hasPlungeTub={hasPlungeTub}
+              hasArchLighting={hasArchLighting}
+              hasPergola={hasPergola}
+              roofCutaway={roofCutaway}
+              doorsOpen={doorsOpen}
+              mood={lightingMood}
+              graphicsPreset={graphicsPreset}
+              isActive={active}
+            />
+          </group>
+        );
+      })}
 
       <CameraRig model={model} cameraPreset={cameraPreset} cameraTrigger={cameraTrigger} />
       <ShadowMapController bakeKey={shadowBakeKey} animating={roofCutaway || doorsOpen} />
       <FpsMonitor onFps={setFps} />
+      <SceneWarmupController
+        modelGroupRefs={modelGroupRefs}
+        activeModelId={modelId}
+        onFirstFrame={onFirstFrame}
+      />
     </>
   );
 }
@@ -181,8 +230,7 @@ export function SaunaScene({ onFirstFrame }: { onFirstFrame?: () => void }) {
         style={{ width: '100%', height: '100%', touchAction: 'none' }}
       >
         <Suspense fallback={null}>
-          <SaunaStageContent />
-          <FirstFrameNotifier onReady={onFirstFrame} />
+          <SaunaStageContent onFirstFrame={onFirstFrame} />
         </Suspense>
         <ScreenshotController composerRef={composerRef} />
 

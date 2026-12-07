@@ -19,11 +19,13 @@ function StoveProp({
   rotationY,
   stoveType,
   mood,
+  isActive,
 }: {
   position: [number, number, number];
   rotationY: number;
   stoveType: StoveTypeId;
   mood: LightingMood;
+  isActive: boolean;
 }) {
   const gltf = useGLTF(withBase(MODEL_PATHS.saunaStove));
   const emberRef = useRef<THREE.MeshStandardMaterial | null>(null);
@@ -49,16 +51,17 @@ function StoveProp({
   }, [gltf.scene]);
 
   useFrame(({ clock }) => {
-    if (emberRef.current) {
+    if (isActive && stoveType !== 'electric' && emberRef.current) {
       const pulse =
         3.2 + Math.sin(clock.elapsedTime * 3.1) * 0.8 + Math.sin(clock.elapsedTime * 7.3) * 0.35;
       emberRef.current.emissiveIntensity = mood === 'day' ? pulse * 0.75 : pulse * 1.15;
     }
   });
 
-  if (stoveType === 'electric') {
-    return (
-      <group position={position} rotation={[0, rotationY, 0]}>
+  const isElec = stoveType === 'electric';
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      <group visible={isElec}>
         <mesh position={[0, 0.38, 0]} castShadow>
           <cylinderGeometry args={[0.19, 0.19, 0.76, 16]} />
           <meshStandardMaterial color="#1D2024" metalness={0.85} roughness={0.32} />
@@ -67,25 +70,14 @@ function StoveProp({
           <cylinderGeometry args={[0.16, 0.18, 0.08, 14]} />
           <meshStandardMaterial color="#25282C" roughness={0.9} />
         </mesh>
-        <pointLight position={[0, 0.65, 0]} color="#FF8E47" intensity={0.9} distance={2.5} decay={2} />
       </group>
-    );
-  }
-
-  return (
-    <group position={position} rotation={[0, rotationY, 0]}>
-      <primitive object={scene} />
-      <mesh position={[0, 1.55, 0]} castShadow>
-        <cylinderGeometry args={[0.068, 0.068, 1.55, 16]} />
-        <meshStandardMaterial color="#181A1C" metalness={0.78} roughness={0.38} />
-      </mesh>
-      <pointLight
-        position={[0, 0.45, -0.22]}
-        color="#FF7A2E"
-        intensity={mood === 'evening' ? 2.2 : 1.3}
-        distance={3.2}
-        decay={2}
-      />
+      <group visible={!isElec}>
+        <primitive object={scene} />
+        <mesh position={[0, 1.55, 0]} castShadow>
+          <cylinderGeometry args={[0.068, 0.068, 1.55, 16]} />
+          <meshStandardMaterial color="#181A1C" metalness={0.78} roughness={0.38} />
+        </mesh>
+      </group>
     </group>
   );
 }
@@ -112,6 +104,7 @@ export function SaunaInterior({
   hasArchLighting,
   roofCutaway,
   mood,
+  isActive = true,
 }: {
   model: SaunaModelSpec;
   materials: SaunaMaterialBundle;
@@ -120,6 +113,7 @@ export function SaunaInterior({
   hasArchLighting: boolean;
   roofCutaway: boolean;
   mood: LightingMood;
+  isActive?: boolean;
 }) {
   const bp = useMemo(() => getBlueprint(model.id), [model.id]);
   const floorY = 0.5;
@@ -129,8 +123,6 @@ export function SaunaInterior({
   const sD = steam.zMax - steam.zMin;
   const sCX = (steam.xMin + steam.xMax) / 2;
   const sCZ = (steam.zMin + steam.zMax) / 2;
-
-  const warmLightIntensity = mood === 'evening' ? 3.2 : mood === 'sunset' ? 2.4 : 1.1;
 
   return (
     <group>
@@ -214,6 +206,7 @@ export function SaunaInterior({
           rotationY={steam.stoveRotY}
           stoveType={stoveType}
           mood={mood}
+          isActive={isActive}
         />
         <BucketProp position={[steam.bucketPos[0], floorY + 0.47, steam.bucketPos[1]]} />
       </Suspense>
@@ -229,20 +222,8 @@ export function SaunaInterior({
         />
       ))}
 
-      {/* Warm Interior Room Lights */}
-      {bp.roomLights.map(([lx, lz], idx) => (
-        <pointLight
-          key={`rl-${idx}`}
-          position={[lx, floorY + wallH - 0.32, lz]}
-          color="#FFC88A"
-          intensity={hasArchLighting ? warmLightIntensity : warmLightIntensity * 0.35}
-          distance={6.2}
-          decay={1.8}
-        />
-      ))}
-
-      {/* Floating CAD Room & Area Labels in Cutaway Mode */}
-      <CutawayRoomLabels labels={bp.roomLabels} floorY={floorY} visible={roofCutaway} />
+      {/* Floating CAD Room & Area Labels in Cutaway Mode (active model only) */}
+      <CutawayRoomLabels labels={bp.roomLabels} floorY={floorY} visible={isActive && roofCutaway} />
     </group>
   );
 }

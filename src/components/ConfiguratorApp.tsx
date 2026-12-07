@@ -50,7 +50,7 @@ export function ConfiguratorApp() {
 
   useEffect(() => {
     if (!assetsReady || scenePainted) return;
-    const fallback = setTimeout(() => setScenePainted(true), 3500);
+    const fallback = setTimeout(() => setScenePainted(true), 12000);
     return () => clearTimeout(fallback);
   }, [assetsReady, scenePainted]);
 

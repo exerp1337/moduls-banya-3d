@@ -24,7 +24,8 @@ let preloaded = false;
 export function preloadAllModels(): void {
   if (preloaded || typeof window === 'undefined') return;
   preloaded = true;
-  Object.values(MODEL_PATHS).forEach((p) => {
+  (Object.entries(MODEL_PATHS) as [keyof typeof MODEL_PATHS, string][]).forEach(([key, p]) => {
+    if (key === 'deckChair') return;
     useGLTF.preload(withBase(p));
   });
 }

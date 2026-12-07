@@ -21,6 +21,7 @@ export interface PbrTextureSet {
 }
 
 export interface SceneTextures {
+  ready?: boolean;
   claddingNeutral: PbrTextureSet;
   interiorWoodNeutral: PbrTextureSet;
   deckWood: PbrTextureSet;
@@ -139,6 +140,7 @@ export function applyWorldBoxUVs(
 }
 
 const EMPTY_TEXTURES: SceneTextures = {
+  ready: false,
   claddingNeutral: {},
   interiorWoodNeutral: {},
   deckWood: {},
@@ -157,43 +159,44 @@ export function useSceneTextures(graphicsPreset: GraphicsPreset): SceneTextures 
   useEffect(() => {
     let cancelled = false;
     const loader = new THREE.TextureLoader();
+    loader.setCrossOrigin('anonymous');
 
+    // Wave 1: prioritize sauna hero textures (wood + metal + tiles) so the cabin renders sharp first
     Promise.all([
       loadPbrSetAsync(loader, 'wood_cladding', anisotropy, true, 1, 1),
       loadPbrSetAsync(loader, 'wood_interior', anisotropy, true, 1, 1),
       loadPbrSetAsync(loader, 'wood_deck', anisotropy, false, 1, 1),
       loadPbrSetAsync(loader, 'metal_roof', anisotropy, true, 1, 1),
-      loadPbrSetAsync(loader, 'gravel', anisotropy, false, 1, 1),
-      loadPbrSetAsync(loader, 'pavers', anisotropy, false, 1, 1),
-      loadPbrSetAsync(loader, 'lawn', anisotropy, false, 28, 28),
       loadPbrSetAsync(loader, 'tile', anisotropy, false, 1, 1),
-      loadPbrSetAsync(loader, 'rock', anisotropy, false, 1, 1),
-    ]).then(
-      ([
+    ]).then(([claddingNeutral, interiorWoodNeutral, deckWood, metalRoofNeutral, tile]) => {
+      if (cancelled) return;
+      setTextures((prev) => ({
+        ...prev,
         claddingNeutral,
         interiorWoodNeutral,
         deckWood,
         metalRoofNeutral,
-        gravel,
-        pavers,
-        lawn,
         tile,
-        rock,
-      ]) => {
+      }));
+
+      // Wave 2: ground site textures load right after Wave 1 without starving cabin textures
+      Promise.all([
+        loadPbrSetAsync(loader, 'gravel', anisotropy, false, 1, 1),
+        loadPbrSetAsync(loader, 'pavers', anisotropy, false, 1, 1),
+        loadPbrSetAsync(loader, 'lawn', anisotropy, false, 28, 28),
+        loadPbrSetAsync(loader, 'rock', anisotropy, false, 1, 1),
+      ]).then(([gravel, pavers, lawn, rock]) => {
         if (cancelled) return;
-        setTextures({
-          claddingNeutral,
-          interiorWoodNeutral,
-          deckWood,
-          metalRoofNeutral,
+        setTextures((prev) => ({
+          ...prev,
+          ready: true,
           gravel,
           pavers,
           lawn,
-          tile,
           rock,
-        });
-      },
-    );
+        }));
+      });
+    });
 
     return () => {
       cancelled = true;

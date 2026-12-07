@@ -112,7 +112,7 @@ export function ConfiguratorControls() {
                               key={m.id}
                               type="button"
                               onClick={() => selectModel(m.id)}
-                              className={`group flex w-full items-center gap-3 rounded-2xl border p-2.5 text-left transition-all ${
+                              className={`group flex w-full items-center gap-3 rounded-2xl border p-2.5 text-left ${
                                 selected
                                   ? 'border-[#1F3024] bg-[#1F3024]/[0.04] ring-1 ring-[#1F3024]'
                                   : 'border-[#1F3024]/12 bg-white hover:border-[#1F3024]/35'
@@ -122,7 +122,6 @@ export function ConfiguratorControls() {
                                 src={withBase(m.extImage)}
                                 alt={m.name}
                                 className="h-16 w-20 shrink-0 rounded-xl object-cover"
-                                loading="lazy"
                               />
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center justify-between gap-1.5">

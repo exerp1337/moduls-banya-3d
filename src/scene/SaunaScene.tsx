@@ -82,6 +82,10 @@ function SaunaStageContent() {
 
   const model = useMemo(() => getSaunaModel(modelId), [modelId]);
   const textures = useSceneTextures(graphicsPreset);
+
+  useEffect(() => {
+    document.documentElement.dataset.texturesReady = textures.ready ? 'true' : 'false';
+  }, [textures.ready]);
   const materials = useSaunaMaterials(
     textures,
     facadeFinish,

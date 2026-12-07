@@ -83,8 +83,18 @@ const FRAG = /* glsl */ `
   }
 `;
 
+const SKY_PANO_MAP: Record<
+  LightingMood,
+  { path: string; texKey: 'uDayPano' | 'uSunPano' | 'uEvePano'; flagKey: 'uHasDayTex' | 'uHasSunTex' | 'uHasEveTex' }
+> = {
+  day: { path: '/textures/backdrop/day_sky_pano.webp', texKey: 'uDayPano', flagKey: 'uHasDayTex' },
+  sunset: { path: '/textures/backdrop/sunset_sky_pano.webp', texKey: 'uSunPano', flagKey: 'uHasSunTex' },
+  evening: { path: '/textures/backdrop/evening_sky_pano.webp', texKey: 'uEvePano', flagKey: 'uHasEveTex' },
+};
+
 export function SkyDome({ mood }: { mood: LightingMood }) {
   const matRef = useRef<THREE.ShaderMaterial>(null);
+  const loadedRef = useRef<Record<LightingMood, boolean>>({ day: false, sunset: false, evening: false });
 
   const uniforms = useMemo(
     () => ({
@@ -103,22 +113,21 @@ export function SkyDome({ mood }: { mood: LightingMood }) {
   );
 
   useEffect(() => {
+    if (loadedRef.current[mood]) return;
+    loadedRef.current[mood] = true;
+    const { path, texKey, flagKey } = SKY_PANO_MAP[mood];
     const loader = new THREE.TextureLoader();
-    const loadTex = (path: string, texKey: 'uDayPano' | 'uSunPano' | 'uEvePano', flagKey: 'uHasDayTex' | 'uHasSunTex' | 'uHasEveTex') => {
-      loader.load(withBase(path), (tex) => {
-        tex.minFilter = THREE.LinearFilter;
-        tex.magFilter = THREE.LinearFilter;
-        tex.generateMipmaps = false;
-        if (matRef.current) {
-          matRef.current.uniforms[texKey].value = tex;
-          matRef.current.uniforms[flagKey].value = 1.0;
-        }
-      });
-    };
-    loadTex('/textures/backdrop/day_sky_pano.webp', 'uDayPano', 'uHasDayTex');
-    loadTex('/textures/backdrop/sunset_sky_pano.webp', 'uSunPano', 'uHasSunTex');
-    loadTex('/textures/backdrop/evening_sky_pano.webp', 'uEvePano', 'uHasEveTex');
-  }, []);
+    loader.setCrossOrigin('anonymous');
+    loader.load(withBase(path), (tex) => {
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.generateMipmaps = false;
+      if (matRef.current) {
+        matRef.current.uniforms[texKey].value = tex;
+        matRef.current.uniforms[flagKey].value = 1.0;
+      }
+    });
+  }, [mood]);
 
   useFrame((_, delta) => {
     const mat = matRef.current;

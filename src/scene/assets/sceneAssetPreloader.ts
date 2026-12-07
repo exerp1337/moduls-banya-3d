@@ -8,13 +8,19 @@ import type { PbrTextureSet, SceneTextures } from '@/scene/materials/materialFac
 
 export interface PreloadedSceneAssets {
   loaded: boolean;
+  loadedTextureCount: number;
+  expectedTextureCount: number;
   textures: SceneTextures;
   skyPanos: Record<LightingMood, THREE.Texture | null>;
   hdris: Record<LightingMood, THREE.DataTexture | null>;
 }
 
+const EXPECTED_TEXTURE_COUNT = 30;
+
 const EMPTY_PRELOAD: PreloadedSceneAssets = {
   loaded: false,
+  loadedTextureCount: 0,
+  expectedTextureCount: EXPECTED_TEXTURE_COUNT,
   textures: {
     ready: false,
     claddingNeutral: {},
@@ -45,75 +51,110 @@ interface BitmapTexOptions {
   linearNoMip?: boolean;
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function runWithConcurrency(
+  tasks: Array<() => Promise<void>>,
+  concurrency = 6,
+): Promise<void> {
+  let idx = 0;
+  const workers = Array.from({ length: Math.min(concurrency, tasks.length) }, async () => {
+    while (idx < tasks.length) {
+      const cur = idx++;
+      await tasks[cur]();
+    }
+  });
+  await Promise.all(workers);
+}
+
 async function fetchBitmapTexture(
   path: string,
   { colorSpace, repeatX = 1, repeatY = 1, linearNoMip = false }: BitmapTexOptions,
+  maxAttempts = 3,
 ): Promise<THREE.Texture | undefined> {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 20_000);
-  try {
-    const res = await fetch(withBase(path), { signal: ctrl.signal });
-    if (!res.ok) return undefined;
-    const blob = await res.blob();
-    const bitmap = await createImageBitmap(blob, {
-      imageOrientation: 'flipY',
-      premultiplyAlpha: 'none',
-      colorSpaceConversion: 'none',
-    });
-    const tex = new THREE.Texture(bitmap);
-    tex.flipY = false;
-    tex.colorSpace = colorSpace;
-    if (linearNoMip) {
-      tex.minFilter = THREE.LinearFilter;
-      tex.magFilter = THREE.LinearFilter;
-      tex.generateMipmaps = false;
-    } else {
-      tex.wrapS = THREE.RepeatWrapping;
-      tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(repeatX, repeatY);
-      tex.anisotropy = 8;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 35_000);
+    try {
+      const res = await fetch(withBase(path), { signal: ctrl.signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      const bitmap = await createImageBitmap(blob, {
+        imageOrientation: 'flipY',
+        premultiplyAlpha: 'none',
+        colorSpaceConversion: 'none',
+      });
+      const tex = new THREE.Texture(bitmap);
+      tex.flipY = false;
+      tex.colorSpace = colorSpace;
+      if (linearNoMip) {
+        tex.minFilter = THREE.LinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        tex.generateMipmaps = false;
+      } else {
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(repeatX, repeatY);
+        tex.anisotropy = 8;
+      }
+      tex.needsUpdate = true;
+      return tex;
+    } catch {
+      if (attempt < maxAttempts) {
+        await sleep(500 * attempt);
+      }
+    } finally {
+      clearTimeout(timer);
     }
-    tex.needsUpdate = true;
-    return tex;
-  } catch {
-    return undefined;
-  } finally {
-    clearTimeout(timer);
   }
+  return undefined;
 }
 
-async function fetchHdri(path: string): Promise<THREE.DataTexture | null> {
-  const loader = new RGBELoader().setDataType(THREE.HalfFloatType);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const tex = await Promise.race([
-      loader.loadAsync(withBase(path)),
-      new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), 20_000);
-      }),
-    ]);
-    return tex ?? null;
-  } catch {
-    return null;
-  } finally {
-    if (timer !== undefined) clearTimeout(timer);
+async function fetchHdri(path: string, maxAttempts = 3): Promise<THREE.DataTexture | null> {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const loader = new RGBELoader().setDataType(THREE.HalfFloatType);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const tex = await Promise.race([
+        loader.loadAsync(withBase(path)),
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), 35_000);
+        }),
+      ]);
+      if (tex) return tex;
+    } catch {
+      // Retry below
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
+    if (attempt < maxAttempts) {
+      await sleep(500 * attempt);
+    }
   }
+  return null;
 }
 
-async function preloadGlb(path: string): Promise<void> {
+async function preloadGlb(path: string, maxAttempts = 2): Promise<void> {
   const url = withBase(path);
-  useGLTF.preload(url);
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 20_000);
-  try {
-    const res = await fetch(url, { signal: ctrl.signal });
-    if (res.ok) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 35_000);
+    try {
+      const res = await fetch(url, { signal: ctrl.signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       await res.arrayBuffer();
+      // Hydrate drei cache only after HTTP fetch completes so useGLTF never races fetch()
+      useGLTF.preload(url);
+      return;
+    } catch {
+      if (attempt < maxAttempts) {
+        await sleep(500 * attempt);
+      }
+    } finally {
+      clearTimeout(timer);
     }
-  } catch {
-    // Ignore failure; individual <Suspense> wrappers handle runtime fallbacks
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -121,7 +162,7 @@ async function preloadImage(path: string): Promise<void> {
   if (typeof window === 'undefined') return;
   await new Promise<void>((resolve) => {
     const img = new Image();
-    const timer = setTimeout(() => resolve(), 10_000);
+    const timer = setTimeout(() => resolve(), 15_000);
     const finish = () => {
       clearTimeout(timer);
       resolve();
@@ -155,6 +196,7 @@ export function preloadAllSceneAssets(
   }
   if (preloadPromise) return preloadPromise;
 
+  // Ordered hero architectural materials first, then ground and boulders
   const pbrDefs: {
     key: keyof Omit<SceneTextures, 'ready'>;
     folder: string;
@@ -163,12 +205,12 @@ export function preloadAllSceneAssets(
     ry: number;
   }[] = [
     { key: 'claddingNeutral', folder: 'wood_cladding', useNeutral: true, rx: 1, ry: 1 },
-    { key: 'interiorWoodNeutral', folder: 'wood_interior', useNeutral: true, rx: 1, ry: 1 },
     { key: 'deckWood', folder: 'wood_deck', useNeutral: false, rx: 1, ry: 1 },
+    { key: 'interiorWoodNeutral', folder: 'wood_interior', useNeutral: true, rx: 1, ry: 1 },
     { key: 'metalRoofNeutral', folder: 'metal_roof', useNeutral: true, rx: 1, ry: 1 },
+    { key: 'pavers', folder: 'pavers', useNeutral: false, rx: 1, ry: 1 },
     { key: 'tile', folder: 'tile', useNeutral: false, rx: 1, ry: 1 },
     { key: 'gravel', folder: 'gravel', useNeutral: false, rx: 1, ry: 1 },
-    { key: 'pavers', folder: 'pavers', useNeutral: false, rx: 1, ry: 1 },
     { key: 'lawn', folder: 'lawn', useNeutral: false, rx: 28, ry: 28 },
     { key: 'rock', folder: 'rock', useNeutral: false, rx: 1, ry: 1 },
   ];
@@ -189,21 +231,26 @@ export function preloadAllSceneAssets(
     .map(([, p]) => p);
   const refImages = SAUNA_MODELS.flatMap((m) => [m.extImage, m.planImage]);
 
+  const expectedTextureCount = pbrDefs.length * 3 + moods.length;
   const totalItems =
-    pbrDefs.length * 3 + moods.length + moods.length + glbPaths.length + refImages.length;
+    expectedTextureCount + moods.length + glbPaths.length + refImages.length;
   let completed = 0;
+  let loadedTextureCount = 0;
 
-  const track = <T>(p: Promise<T>): Promise<T> =>
-    p.finally(() => {
+  const track = async <T>(fn: () => Promise<T>): Promise<T> => {
+    try {
+      return await fn();
+    } finally {
       completed += 1;
       const pct = Math.min(100, Math.round((completed / totalItems) * 100));
       onProgress?.(pct, getStageLabel(pct));
-    });
+    }
+  };
 
   onProgress?.(0, getStageLabel(0));
 
   const nextTextures: SceneTextures = {
-    ready: true,
+    ready: false,
     claddingNeutral: {},
     interiorWoodNeutral: {},
     deckWood: {},
@@ -225,62 +272,86 @@ export function preloadAllSceneAssets(
     evening: null,
   };
 
-  const pbrTasks = pbrDefs.map(async (d) => {
-    const base = `/textures/${d.folder}`;
-    const [albedo, normal, roughness] = await Promise.all([
-      track(
-        fetchBitmapTexture(`${base}/${d.useNeutral ? 'albedo_neutral.webp' : 'albedo.webp'}`, {
-          colorSpace: THREE.SRGBColorSpace,
-          repeatX: d.rx,
-          repeatY: d.ry,
-        }),
-      ),
-      track(
-        fetchBitmapTexture(`${base}/normal.webp`, {
-          colorSpace: THREE.NoColorSpace,
-          repeatX: d.rx,
-          repeatY: d.ry,
-        }),
-      ),
-      track(
-        fetchBitmapTexture(`${base}/roughness.webp`, {
-          colorSpace: THREE.NoColorSpace,
-          repeatX: d.rx,
-          repeatY: d.ry,
-        }),
-      ),
-    ]);
-    const set: PbrTextureSet = { albedo, normal, roughness };
-    nextTextures[d.key] = set;
-  });
+  const orderedTasks: Array<() => Promise<void>> = [];
 
-  const panoTasks = moods.map(async (m) => {
-    const tex = await track(
-      fetchBitmapTexture(skyPaths[m], {
-        colorSpace: THREE.NoColorSpace,
-        linearNoMip: true,
+  // 1. 27 PBR textures (individual queued tasks so timeouts start only when active)
+  for (const d of pbrDefs) {
+    const base = `/textures/${d.folder}`;
+    const set: PbrTextureSet = {};
+    nextTextures[d.key] = set;
+
+    const specs: Array<{
+      slot: keyof PbrTextureSet;
+      file: string;
+      colorSpace: THREE.ColorSpace;
+    }> = [
+      {
+        slot: 'albedo',
+        file: d.useNeutral ? 'albedo_neutral.webp' : 'albedo.webp',
+        colorSpace: THREE.SRGBColorSpace,
+      },
+      { slot: 'normal', file: 'normal.webp', colorSpace: THREE.NoColorSpace },
+      { slot: 'roughness', file: 'roughness.webp', colorSpace: THREE.NoColorSpace },
+    ];
+
+    for (const spec of specs) {
+      orderedTasks.push(() =>
+        track(async () => {
+          const tex = await fetchBitmapTexture(`${base}/${spec.file}`, {
+            colorSpace: spec.colorSpace,
+            repeatX: d.rx,
+            repeatY: d.ry,
+          });
+          if (tex) {
+            set[spec.slot] = tex;
+            loadedTextureCount += 1;
+          }
+        }),
+      );
+    }
+  }
+
+  // 2. 3 Sky Panos
+  for (const m of moods) {
+    orderedTasks.push(() =>
+      track(async () => {
+        const tex = await fetchBitmapTexture(skyPaths[m], {
+          colorSpace: THREE.NoColorSpace,
+          linearNoMip: true,
+        });
+        if (tex) {
+          nextPanos[m] = tex;
+          loadedTextureCount += 1;
+        }
       }),
     );
-    nextPanos[m] = tex ?? null;
-  });
+  }
 
-  const hdriTasks = moods.map(async (m) => {
-    const hdr = await track(fetchHdri(hdriPaths[m]));
-    nextHdris[m] = hdr;
-  });
+  // 3. 3 HDRIs
+  for (const m of moods) {
+    orderedTasks.push(() =>
+      track(async () => {
+        nextHdris[m] = await fetchHdri(hdriPaths[m]);
+      }),
+    );
+  }
 
-  const glbTasks = glbPaths.map((p) => track(preloadGlb(p)));
-  const imgTasks = refImages.map((p) => track(preloadImage(p)));
+  // 4. 9 GLBs
+  for (const p of glbPaths) {
+    orderedTasks.push(() => track(() => preloadGlb(p)));
+  }
 
-  preloadPromise = Promise.allSettled([
-    ...pbrTasks,
-    ...panoTasks,
-    ...hdriTasks,
-    ...glbTasks,
-    ...imgTasks,
-  ]).then(() => {
+  // 5. 8 Reference images
+  for (const p of refImages) {
+    orderedTasks.push(() => track(() => preloadImage(p)));
+  }
+
+  preloadPromise = runWithConcurrency(orderedTasks, 6).then(() => {
+    nextTextures.ready = loadedTextureCount === expectedTextureCount;
     preloadedCache = {
       loaded: true,
+      loadedTextureCount,
+      expectedTextureCount,
       textures: nextTextures,
       skyPanos: nextPanos,
       hdris: nextHdris,

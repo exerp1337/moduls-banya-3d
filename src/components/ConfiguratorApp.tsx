@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { calculateEstimate } from '@/config/pricing';
 import { useConfiguratorStore } from '@/store/useConfiguratorStore';
-import { preloadAllSceneAssets } from '@/scene/assets/sceneAssetPreloader';
+import { getPreloadedAssets, preloadAllSceneAssets } from '@/scene/assets/sceneAssetPreloader';
 import { SaunaScene } from '@/scene/SaunaScene';
 import { ViewportControls } from './ViewportControls';
 import { ConfiguratorControls } from './ConfiguratorControls';
@@ -56,9 +56,12 @@ export function ConfiguratorApp() {
 
   useEffect(() => {
     if (!assetsReady || !scenePainted) return;
+    const pre = getPreloadedAssets();
     setPreloaderVisible(false);
     document.documentElement.dataset.preloaderDone = 'true';
-    document.documentElement.dataset.texturesReady = 'true';
+    document.documentElement.dataset.texturesLoaded = `${pre.loadedTextureCount}/${pre.expectedTextureCount}`;
+    document.documentElement.dataset.texturesReady =
+      pre.loadedTextureCount === pre.expectedTextureCount ? 'true' : 'false';
   }, [assetsReady, scenePainted]);
 
   const estimate = useMemo(

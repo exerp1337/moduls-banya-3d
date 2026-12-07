@@ -60,6 +60,7 @@ export function ConfiguratorApp() {
     setPreloaderVisible(false);
     document.documentElement.dataset.preloaderDone = 'true';
     document.documentElement.dataset.texturesLoaded = `${pre.loadedTextureCount}/${pre.expectedTextureCount}`;
+    document.documentElement.dataset.failedTextures = pre.failedTextures.join(',');
     document.documentElement.dataset.texturesReady =
       pre.loadedTextureCount === pre.expectedTextureCount ? 'true' : 'false';
   }, [assetsReady, scenePainted]);

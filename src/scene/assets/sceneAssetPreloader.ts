@@ -10,17 +10,20 @@ export interface PreloadedSceneAssets {
   loaded: boolean;
   loadedTextureCount: number;
   expectedTextureCount: number;
+  failedTextures: string[];
   textures: SceneTextures;
   skyPanos: Record<LightingMood, THREE.Texture | null>;
   hdris: Record<LightingMood, THREE.DataTexture | null>;
 }
 
 const EXPECTED_TEXTURE_COUNT = 30;
+const FETCH_TIMEOUT_MS = 90_000;
 
 const EMPTY_PRELOAD: PreloadedSceneAssets = {
   loaded: false,
   loadedTextureCount: 0,
   expectedTextureCount: EXPECTED_TEXTURE_COUNT,
+  failedTextures: [],
   textures: {
     ready: false,
     claddingNeutral: {},
@@ -57,7 +60,7 @@ function sleep(ms: number): Promise<void> {
 
 async function runWithConcurrency(
   tasks: Array<() => Promise<void>>,
-  concurrency = 6,
+  concurrency = 8,
 ): Promise<void> {
   let idx = 0;
   const workers = Array.from({ length: Math.min(concurrency, tasks.length) }, async () => {
@@ -76,7 +79,7 @@ async function fetchBitmapTexture(
 ): Promise<THREE.Texture | undefined> {
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 35_000);
+    const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
     try {
       const res = await fetch(withBase(path), { signal: ctrl.signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -120,7 +123,7 @@ async function fetchHdri(path: string, maxAttempts = 3): Promise<THREE.DataTextu
       const tex = await Promise.race([
         loader.loadAsync(withBase(path)),
         new Promise<null>((resolve) => {
-          timer = setTimeout(() => resolve(null), 35_000);
+          timer = setTimeout(() => resolve(null), FETCH_TIMEOUT_MS);
         }),
       ]);
       if (tex) return tex;
@@ -140,7 +143,7 @@ async function preloadGlb(path: string, maxAttempts = 2): Promise<void> {
   const url = withBase(path);
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 35_000);
+    const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
     try {
       const res = await fetch(url, { signal: ctrl.signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -162,7 +165,7 @@ async function preloadImage(path: string): Promise<void> {
   if (typeof window === 'undefined') return;
   await new Promise<void>((resolve) => {
     const img = new Image();
-    const timer = setTimeout(() => resolve(), 15_000);
+    const timer = setTimeout(() => resolve(), 25_000);
     const finish = () => {
       clearTimeout(timer);
       resolve();
@@ -272,6 +275,14 @@ export function preloadAllSceneAssets(
     evening: null,
   };
 
+  interface TextureTarget {
+    path: string;
+    opts: BitmapTexOptions;
+    isLoaded: () => boolean;
+    apply: (tex: THREE.Texture) => void;
+  }
+
+  const textureTargets: TextureTarget[] = [];
   const orderedTasks: Array<() => Promise<void>> = [];
 
   // 1. 27 PBR textures (individual queued tasks so timeouts start only when active)
@@ -295,15 +306,20 @@ export function preloadAllSceneAssets(
     ];
 
     for (const spec of specs) {
+      const target: TextureTarget = {
+        path: `${base}/${spec.file}`,
+        opts: { colorSpace: spec.colorSpace, repeatX: d.rx, repeatY: d.ry },
+        isLoaded: () => Boolean(set[spec.slot]),
+        apply: (tex) => {
+          set[spec.slot] = tex;
+        },
+      };
+      textureTargets.push(target);
       orderedTasks.push(() =>
         track(async () => {
-          const tex = await fetchBitmapTexture(`${base}/${spec.file}`, {
-            colorSpace: spec.colorSpace,
-            repeatX: d.rx,
-            repeatY: d.ry,
-          });
-          if (tex) {
-            set[spec.slot] = tex;
+          const tex = await fetchBitmapTexture(target.path, target.opts);
+          if (tex && !target.isLoaded()) {
+            target.apply(tex);
             loadedTextureCount += 1;
           }
         }),
@@ -313,14 +329,20 @@ export function preloadAllSceneAssets(
 
   // 2. 3 Sky Panos
   for (const m of moods) {
+    const target: TextureTarget = {
+      path: skyPaths[m],
+      opts: { colorSpace: THREE.NoColorSpace, linearNoMip: true },
+      isLoaded: () => Boolean(nextPanos[m]),
+      apply: (tex) => {
+        nextPanos[m] = tex;
+      },
+    };
+    textureTargets.push(target);
     orderedTasks.push(() =>
       track(async () => {
-        const tex = await fetchBitmapTexture(skyPaths[m], {
-          colorSpace: THREE.NoColorSpace,
-          linearNoMip: true,
-        });
-        if (tex) {
-          nextPanos[m] = tex;
+        const tex = await fetchBitmapTexture(target.path, target.opts);
+        if (tex && !target.isLoaded()) {
+          target.apply(tex);
           loadedTextureCount += 1;
         }
       }),
@@ -346,12 +368,30 @@ export function preloadAllSceneAssets(
     orderedTasks.push(() => track(() => preloadImage(p)));
   }
 
-  preloadPromise = runWithConcurrency(orderedTasks, 6).then(() => {
+  preloadPromise = runWithConcurrency(orderedTasks, 8).then(async () => {
+    // Final recovery sweep (low concurrency = 2, 90s timeout) for any slot still missing
+    const missing = textureTargets.filter((t) => !t.isLoaded());
+    if (missing.length > 0) {
+      onProgress?.(98, 'Дозагружаем оставшиеся текстуры...');
+      await runWithConcurrency(
+        missing.map((target) => async () => {
+          const tex = await fetchBitmapTexture(target.path, target.opts, 3);
+          if (tex && !target.isLoaded()) {
+            target.apply(tex);
+            loadedTextureCount += 1;
+          }
+        }),
+        2,
+      );
+    }
+
+    const failedTextures = textureTargets.filter((t) => !t.isLoaded()).map((t) => t.path);
     nextTextures.ready = loadedTextureCount === expectedTextureCount;
     preloadedCache = {
       loaded: true,
       loadedTextureCount,
       expectedTextureCount,
+      failedTextures,
       textures: nextTextures,
       skyPanos: nextPanos,
       hdris: nextHdris,
